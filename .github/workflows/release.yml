@@ -1,9 +1,13 @@
-name: Build FrolowSetup
+name: Build and publish FROLOW
 
 on:
   push:
-    branches: [main, master]
-    paths: [frolow.py, installer.iss, .github/workflows/release.yml]
+    branches: [main]
+    paths:
+      - frolow.py
+      - FROLOW.spec
+      - installer.iss
+      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
@@ -13,26 +17,29 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: '3.13'
       - run: python -m pip install pywebview pyinstaller pystray pillow psutil
+      - run: python -m unittest discover -s tests -q
       - run: python frolow.py --make-icon
-      - run: python -m PyInstaller --noconfirm --onedir --noconsole --icon logo.ico --hidden-import pystray._win32 --name FROLOW frolow.py
+      - run: python -m PyInstaller --noconfirm --distpath dist-release FROLOW.spec
       - run: choco install innosetup -y --no-progress
       - name: Build installer
+        shell: pwsh
         run: |
           $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) { throw 'Inno Setup compiler not found' }
           & $iscc.FullName installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish release
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = (Get-Content version.iss) -replace '.*"(.+)".*', '$1'
-          gh release view $version *> $null
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "Release $version already exists. Raise VERSION in frolow.py to publish a new one."
-            exit 0
-          }
-          gh release create $version release/FrolowSetup.exe --title "FROLOW $version" --notes "FROLOW CLIENT $version" --target $env:GITHUB_SHA
+          $tag = "v$version"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists; raise VERSION in frolow.py" }
+          gh release create $tag installer/FrolowSetup.exe --title "FROLOW CLIENT $version" --notes-file RELEASE_NOTES.md --target $env:GITHUB_SHA

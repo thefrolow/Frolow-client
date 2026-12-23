@@ -1,0 +1,6 @@
+FROLOW/
+build/
+dist/
+dist-release/
+installer/
+__pycache__/
