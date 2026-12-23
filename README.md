@@ -31,7 +31,9 @@ Designed as an alternative to traditional game launchers, it brings together a b
 
 ## Screenshots
 
-*Coming soon.*
+<p align="center">
+  <img src="screenshots/main.png" width="800">
+</p>
 
 ## Installation
 
