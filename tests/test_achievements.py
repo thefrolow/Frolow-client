@@ -10,11 +10,33 @@ import frolow
 
 
 class AchievementTests(unittest.TestCase):
+    def test_giveaways_sort_by_popularity_and_keep_claimed_history(self):
+        now = frolow.time.time()
+        from datetime import datetime, timezone, timedelta
+        def item(number, users, end):
+            return {"id": number, "title": f"Game {number} (Steam) Giveaway", "type": "Game",
+                    "platforms": "PC, Steam", "users": users,
+                    "end_date": datetime.fromtimestamp(end, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                    "open_giveaway_url": f"https://www.gamerpower.com/open/game-{number}",
+                    "gamerpower_url": f"https://www.gamerpower.com/game-{number}"}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "giveaways.json"
+            first = [item(1, 200, now + 3600), item(2, 900, now + 3600)]
+            with patch.object(frolow, "GIVEAWAYS", path), \
+                    patch.object(frolow, "fetch", side_effect=[json.dumps(first).encode(), b"[]"]):
+                api = frolow.Api()
+                self.assertEqual([g["id"] for g in api.get_giveaways()["active"]], ["2", "1"])
+                self.assertTrue(api.toggle_giveaway_claimed("2"))
+                with patch.object(frolow.time, "time", return_value=now + 7200):
+                    result = api.get_giveaways(force=True)
+                self.assertIn("2", result["claimed"])
+                self.assertEqual([g["id"] for g in result["history"]], ["1", "2"])
+            self.assertTrue(path.is_file())
     def test_sidebar_order_and_achievement_feed_limit(self):
         import re
         menu = re.findall(r'data-f="([^"]+)"', frolow.HTML)
-        self.assertEqual(menu[:9], ["all", "Steam", "Epic", "fav", "discover", "off",
-                                    "Свои", "deals", "achievements"])
+        self.assertEqual(menu[:10], ["all", "Steam", "Epic", "fav", "discover", "off",
+                                    "Свои", "deals", "giveaways", "achievements"])
         self.assertIn("recent[:6]", Path(frolow.__file__).read_text(encoding="utf-8"))
 
     def test_update_download_streams_and_reports_progress(self):

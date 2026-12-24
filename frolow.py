@@ -19,6 +19,7 @@ import urllib.parse
 import urllib.request
 import uuid
 import webbrowser
+from datetime import datetime, timezone
 from pathlib import Path
 
 import psutil
@@ -26,7 +27,7 @@ import pystray
 import webview
 from PIL import Image
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 REPO = "thefrolow/Frolow-client"
 SETUP_NAME = "FrolowSetup.exe"
 LOGO = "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"
@@ -34,6 +35,7 @@ APPDATA = Path(os.getenv("APPDATA", str(Path.home())))
 PROGRAMDATA = Path(os.getenv("PROGRAMDATA", r"C:\ProgramData"))
 CONFIG = APPDATA / "FrolowClient" / "config.json"
 ACHIEVEMENTS = CONFIG.parent / "achievements.json"
+GIVEAWAYS = CONFIG.parent / "giveaways.json"
 LOCK = threading.RLock()
 IMAGES = ("Картинки (*.png;*.jpg;*.jpeg;*.webp)",)
 STEAM_CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps"
@@ -522,6 +524,29 @@ def running_games(games):
 
 
 # ---------- интерфейс <-> Python ----------
+def giveaway_entry(raw):
+    if str(raw.get("type", "")).lower() != "game":
+        return None
+    platforms = str(raw.get("platforms", "")).lower()
+    store = next((name for marker, name in (("epic games store", "Epic"),
+                                            ("steam", "Steam"), ("gog", "GOG"))
+                  if marker in platforms), None)
+    if not store:
+        return None
+    link = str(raw.get("open_giveaway_url") or raw.get("open_giveaway") or "")
+    if not link.startswith("https://www.gamerpower.com/open/"):
+        return None
+    try:
+        end = datetime.fromisoformat(str(raw.get("end_date", ""))).replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        end = 0
+    name = re.sub(r"\s*\((?:Epic Games|Steam|GOG)\) Giveaway$", "", str(raw.get("title", "")), flags=re.I)
+    return {"id": str(raw["id"]), "name": name, "store": store, "end": end,
+            "cover": raw.get("image") or raw.get("thumbnail") or "",
+            "url": link, "source": raw.get("gamerpower_url") or "https://www.gamerpower.com/",
+            "popularity": max(0, int(raw.get("users") or 0))}
+
+
 class Api:
     def __init__(self):
         self._window = None
@@ -532,6 +557,11 @@ class Api:
         self._running = []
         self._deals = []
         self._deals_time = 0
+        self._giveaway_lock = threading.RLock()
+        try:
+            self._giveaway_cache = json.loads(GIVEAWAYS.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self._giveaway_cache = {"items": {}, "claimed": {}, "updated": 0}
         self._release = None
         self._update_lock = threading.Lock()
         self._update_path = None
@@ -567,6 +597,64 @@ class Api:
         owned = {str(o["appid"]) for o in cfg["owned"]}
         owned |= {g["id"].split(":")[1] for g in scan_steam()}
         return {"deals": [d for d in self._deals if d["appid"] not in owned], "error": error}
+
+    def _save_giveaways(self):
+        GIVEAWAYS.parent.mkdir(parents=True, exist_ok=True)
+        temporary = GIVEAWAYS.with_suffix(".tmp")
+        temporary.write_text(json.dumps(self._giveaway_cache, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(GIVEAWAYS)
+
+    def get_giveaways(self, force=False):
+        error = ""
+        with self._giveaway_lock:
+            stale = force or time.time() - self._giveaway_cache.get("updated", 0) > 1800
+        if stale:
+            try:
+                url = "https://www.gamerpower.com/api/filter?platform=epic-games-store%2Bsteam%2Bgog&type=game"
+                raw = json.loads(fetch(url))
+                if not isinstance(raw, list):
+                    raise ValueError("unexpected giveaway response")
+                current = {item["id"]: item for entry in raw if (item := giveaway_entry(entry))}
+                with self._giveaway_lock:
+                    previous = self._giveaway_cache.get("items", {})
+                    history = {key: item for key, item in previous.items()
+                               if item.get("end", 0) and item["end"] <= time.time()}
+                    history.update(current)
+                    self._giveaway_cache["items"] = history
+                    self._giveaway_cache["updated"] = time.time()
+                    self._save_giveaways()
+            except (OSError, ValueError, KeyError, TypeError, urllib.error.HTTPError):
+                error = "Не удалось обновить раздачи. Показаны сохранённые данные"
+        with self._giveaway_lock:
+            items = list(self._giveaway_cache.get("items", {}).values())
+            claimed = [key for key, value in self._giveaway_cache.get("claimed", {}).items() if value]
+        now = time.time()
+        active = sorted((item for item in items if not item["end"] or item["end"] > now),
+                        key=lambda item: (-item["popularity"], item["name"].lower()))
+        ended = sorted((item for item in items if item["end"] and item["end"] <= now),
+                       key=lambda item: -item["end"])[:100]
+        return {"active": active, "history": ended, "claimed": claimed, "error": error}
+
+    def toggle_giveaway_claimed(self, giveaway_id):
+        with self._giveaway_lock:
+            key = str(giveaway_id)
+            if key not in self._giveaway_cache.get("items", {}):
+                return False
+            claimed = self._giveaway_cache.setdefault("claimed", {})
+            claimed[key] = not claimed.get(key, False)
+            self._save_giveaways()
+            return claimed[key]
+
+    def open_giveaway(self, giveaway_id, source=False):
+        with self._giveaway_lock:
+            item = self._giveaway_cache.get("items", {}).get(str(giveaway_id))
+        if not item:
+            return "Раздача не найдена"
+        webbrowser.open(item["source"] if source else item["url"])
+        return ""
+
+    def open_giveaway_source(self):
+        webbrowser.open("https://www.gamerpower.com/")
 
     def open_deal(self, appid, browser=False):
         if not str(appid).isdigit():
@@ -1245,6 +1333,17 @@ input[type=color]{width:34px;height:24px;border:0;background:none;cursor:pointer
  transition:background .3s var(--ease),border-color .3s}
 .tools{flex-wrap:wrap;gap:10px}#search{min-width:120px}
 #grid.store{grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:22px;align-content:start}
+#grid.giveaways{grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:22px;align-content:start}
+.gift-card .store-art{border-color:#238956;box-shadow:0 0 17px #12ad5b55,0 0 35px #0a6d3933;animation:giftGlow 3s ease-in-out infinite}
+.store-card.gift-card:hover .store-art{transform:translateY(-8px) scale(1.055);border-color:#54ff9c;box-shadow:0 0 27px #38ff8b99,0 0 55px #16b96e66}
+.gift-card.claimed .store-art{filter:saturate(.55);opacity:.7}
+.gift-card.ended .store-art{animation:none;border-color:#343b36;box-shadow:none;filter:grayscale(.7)}
+.gift-badge{position:absolute;z-index:2;top:10px;left:10px;padding:5px 8px;border-radius:8px;background:#082b1bdc;color:#8cffb7;font-size:11px;font-weight:700;border:1px solid #35ba70}
+.gift-actions{display:flex;gap:7px;margin-top:8px}.gift-actions button{flex:1;padding:7px 5px;border-radius:8px;background:#123824;color:#a6f5c2;border:1px solid #2e8a56;font-size:11px;transition:.3s}
+.gift-actions button:hover{background:#1b653b;transform:translateY(-2px)}
+.gift-filters{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}.gift-filters button{padding:7px 12px;border:1px solid #28553b;border-radius:9px;color:#8fc9a4;font-size:12px;transition:.3s}
+.gift-filters button.on,.gift-filters button:hover{background:#194b2e;border-color:#5bf59a;color:#c9ffdc}
+@keyframes giftGlow{50%{box-shadow:0 0 27px #22e87977,0 0 48px #0b854555}}
 .store-card{position:relative;min-width:0;cursor:pointer;animation:in .55s var(--ease) both}
 .store-art{aspect-ratio:2/3;position:relative;border-radius:18px;overflow:hidden;background:linear-gradient(145deg,#222,#0c0c0c);
  border:1px solid #303030;transition:transform .45s var(--ease),border-color .4s,box-shadow .45s var(--ease)}
@@ -1296,7 +1395,7 @@ input[type=color]{width:34px;height:24px;border:0;background:none;cursor:pointer
 .pref-card .chips{gap:7px}.pref-card .chips button{transition:background .25s,border-color .25s,transform .25s}
 .pref-card .chips button:hover{background:#242424;transform:translateY(-2px)}
 @media (max-width:860px){.prefs-box{max-height:92vh}.prefs-top{padding:16px 18px 13px}.prefs-nav{padding:9px 18px}.prefs-scroll{padding:15px 18px 18px}}
-@media (prefers-reduced-motion:reduce){.store-card,.ach-head,.ach-event,.ach-game,.ach-row,.view-head{animation:none}}
+@media (prefers-reduced-motion:reduce){.store-card,.ach-head,.ach-event,.ach-game,.ach-row,.view-head,.gift-card .store-art{animation:none}}
 </style></head><body class="enter booting"><div id="bgimg" hidden></div><div id="pat" hidden></div>
 <canvas id="snow"></canvas>
 <aside>
@@ -1313,6 +1412,7 @@ input[type=color]{width:34px;height:24px;border:0;background:none;cursor:pointer
 <button class="tab" data-f="off">⬇ &nbsp;Не установленные</button>
 <button class="tab" data-f="Свои">＋ &nbsp;Свои</button>
 <button class="tab" data-f="deals">％ &nbsp;Скидки</button>
+<button class="tab" data-f="giveaways">✦ &nbsp;Раздачи</button>
 <button class="tab" data-f="achievements">◈ &nbsp;Достижения</button>
 <button class="tab" id="gear">⚙ &nbsp;Настройки</button>
 <button class="tab" id="upd" hidden></button>
@@ -1444,6 +1544,52 @@ const SORTS={best:['Лучшие',(a,b)=>b.score-a.score],discount:['Больш�
  cheap:['Дешевле',(a,b)=>a.price-b.price||b.score-a.score],popular:['Популярные',(a,b)=>a.rank-b.rank],
  rating:['По отзывам',(a,b)=>b.rating-a.rating||b.reviews-a.reviews]};
 let deals=null,dealsBusy=false;
+let giveaways=null,giveawaysBusy=false,giftFilter='all',giftHistory=false;
+async function loadGiveaways(force=false){
+ if(giveawaysBusy)return;giveawaysBusy=true;
+ try{giveaways=await pywebview.api.get_giveaways(force)}
+ catch(e){giveaways={active:[],history:[],claimed:[],error:'Не удалось получить раздачи'}}
+ giveawaysBusy=false;if(filter==='giveaways')drawGiveaways();
+}
+function giftTime(end){
+ if(!end)return 'Срок не указан';
+ const left=Math.max(0,end-Date.now()/1000);
+ if(!left)return 'Раздача завершена';
+ const days=Math.floor(left/86400),hours=Math.floor(left%86400/3600),minutes=Math.floor(left%3600/60);
+ return days?`Осталось ${days} д ${hours} ч`:`Осталось ${hours} ч ${minutes} мин`;
+}
+function giftCard(g,i){
+ const card=el('div','store-card gift-card'+(giftHistory?' ended':'')+(giveaways.claimed.includes(g.id)?' claimed':''));
+ card.style.animationDelay=Math.min(i*35,450)+'ms';
+ const art=el('div','store-art'),copy=el('div','store-info');
+ paintDeal(g,art);art.append(el('div','gift-badge',giftHistory?'Завершена':'Бесплатно'));
+ copy.append(el('div','store-name',g.name),el('div','store-price',g.store+' · '+giftTime(g.end)));
+ const actions=el('div','gift-actions'),claim=el('button','',giveaways.claimed.includes(g.id)?'✓ Уже забрал':'○ Отметить полученной');
+ claim.onclick=async e=>{e.stopPropagation();const yes=await pywebview.api.toggle_giveaway_claimed(g.id);
+  giveaways.claimed= yes?[...giveaways.claimed,g.id]:giveaways.claimed.filter(id=>id!==g.id);drawGiveaways()};
+ actions.append(claim);copy.append(actions);card.append(art,copy);
+ card.onclick=()=>pywebview.api.open_giveaway(g.id);
+ card.oncontextmenu=e=>{e.preventDefault();showMenu(e,card,[['↗  Открыть раздачу',()=>pywebview.api.open_giveaway(g.id)],
+  ['ⓘ  Источник: GamerPower',()=>pywebview.api.open_giveaway(g.id,true)]])};
+ return card;
+}
+function drawGiveaways(){
+ closeMenu();const grid=$('#grid'),head=el('div','view-head'),buttons=el('div','gift-filters');
+ head.append(el('h2','','Раздачи'),el('p','','Бесплатные игры на ограниченное время. Популярность основана на данных GamerPower.'));
+ for(const [key,label] of [['all','Все'],['Epic','Epic'],['Steam','Steam'],['GOG','GOG']]){
+  const b=el('button',giftFilter===key?'on':'',label);b.onclick=()=>{giftFilter=key;drawGiveaways()};buttons.append(b)}
+ const history=el('button',giftHistory?'on':'',giftHistory?'● История':'○ История');
+ history.onclick=()=>{giftHistory=!giftHistory;drawGiveaways()};buttons.append(history);
+ const refresh=el('button','','⟳ Обновить');refresh.onclick=()=>loadGiveaways(true);buttons.append(refresh);
+ const items=(giftHistory?giveaways?.history:giveaways?.active)||[];
+ const q=$('#search').value.trim().toLowerCase();
+ const shown=items.filter(g=>(giftFilter==='all'||g.store===giftFilter)&&g.name.toLowerCase().includes(q));
+ grid.replaceChildren(head,buttons,...shown.map(giftCard));
+ if(!shown.length)grid.append(el('div','empty',giveaways?.error||
+  (giveawaysBusy?'Загружаю раздачи...':giftHistory?'История появится после завершения увиденных раздач':'Активных раздач сейчас нет')));
+ const credit=el('div','section','Данные: GamerPower.com');credit.style.cursor='pointer';
+ credit.onclick=()=>pywebview.api.open_giveaway_source();grid.append(credit);
+}
 const sortKey=()=>SORTS[settings.deal_sort]?settings.deal_sort:'best';
 
 let wishMode=false,wishIds=new Set(),wishes=null,wishBusy=false;
@@ -1667,15 +1813,17 @@ function drawAchievements(){
 }
 function render(){
  closeMenu();
- const isDeals=filter==='deals',isStore=filter==='discover',isAchievements=filter==='achievements',grid=$('#grid');
+ const isDeals=filter==='deals',isStore=filter==='discover',isGift=filter==='giveaways',isAchievements=filter==='achievements',grid=$('#grid');
  grid.classList.toggle('deals',isDeals);grid.classList.toggle('tall',!isDeals);
  grid.classList.toggle('store',isStore);grid.classList.toggle('achievements',isAchievements);
+ grid.classList.toggle('giveaways',isGift);
  $('#reload').hidden=$('#wish').hidden=!isDeals;
- $('#add').hidden=isDeals||isStore||isAchievements;
- $('#onlybox').hidden=filter==='off'||isDeals||isStore||isAchievements;
- $('#sort').hidden=isStore||isAchievements;
+ $('#add').hidden=isDeals||isStore||isGift||isAchievements;
+ $('#onlybox').hidden=filter==='off'||isDeals||isStore||isGift||isAchievements;
+ $('#sort').hidden=isStore||isGift||isAchievements;
  $('#search').hidden=isAchievements;
  if(isStore){drawStore();return}
+ if(isGift){drawGiveaways();return}
  if(isAchievements){drawAchievements();return}
  if(isDeals){drawDeals();if(deals===null||!deals.length)loadDeals();return}
  $('#sort').textContent='⇅  '+ORDER[orderKey()][0];
@@ -1753,6 +1901,7 @@ document.querySelectorAll('.tab[data-f]').forEach(t=>t.onclick=async()=>{
  $('#search').value='';$('#search').placeholder=filter==='discover'?'Название игры в Steam...':'Поиск игры...';
  render();
  if(filter==='deals'&&deals!==null)loadDeals();
+  if(filter==='giveaways')loadGiveaways();
   if(filter==='discover'){wishIds=new Set(await pywebview.api.wish_ids());drawStore();loadRecommendations();$('#search').focus()}
  if(filter==='achievements')loadAchievements()});
 const THEMES=[['Белая','#ffffff'],['Фиолет','#8b5cf6'],['Синяя','#3b82f6'],['Изумруд','#10b981'],
