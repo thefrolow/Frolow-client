@@ -5,7 +5,7 @@ a = Analysis(
     ['frolow.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[('design/frolow-logo-ui.png', 'design')],
     hiddenimports=['pystray._win32'],
     hookspath=[],
     hooksconfig={},

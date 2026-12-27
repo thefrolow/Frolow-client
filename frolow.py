@@ -1,4 +1,5 @@
 import base64
+import ctypes
 import hashlib
 import html
 import io
@@ -19,6 +20,7 @@ import urllib.parse
 import urllib.request
 import uuid
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -26,8 +28,9 @@ import psutil
 import pystray
 import webview
 from PIL import Image
+from developer_auth import developer_enabled
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 REPO = "thefrolow/Frolow-client"
 SETUP_NAME = "FrolowSetup.exe"
 LOGO = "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"
@@ -36,6 +39,7 @@ PROGRAMDATA = Path(os.getenv("PROGRAMDATA", r"C:\ProgramData"))
 CONFIG = APPDATA / "FrolowClient" / "config.json"
 ACHIEVEMENTS = CONFIG.parent / "achievements.json"
 GIVEAWAYS = CONFIG.parent / "giveaways.json"
+FX_RATES = CONFIG.parent / "fx-rates.json"
 LOCK = threading.RLock()
 IMAGES = ("Картинки (*.png;*.jpg;*.jpeg;*.webp)",)
 STEAM_CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps"
@@ -45,22 +49,31 @@ PORT = 47654
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 DEFAULTS = {"custom": [], "favorites": [], "hidden": [], "accent": "#ffffff", "covers": {}, "names": {},
             "playtime": {}, "owned": [], "steam_key": "", "snow": True, "tile": 132,
-            "minimize_on_launch": False, "only_installed": False, "welcomed": False,
+            "minimize_on_launch": False, "only_installed": False, "welcomed": False, "key_intro_seen": False,
             "deal_sort": "best", "deal_min": 0, "wish_alert_min": 30, "sort": "name", "last_played": {}, "wishlist": {},
-            "pattern": "topo", "pattern_op": 9, "drift": True, "effect": "", "bg_image": "", "bg_dim": 70}
+            "pattern": "dots", "pattern_op": 14, "drift": True, "effect": "snow", "bg_image": "", "bg_dim": 64,
+            "currency": "", "currency_intro_seen": False, "setup_complete": False}
 
 
 # ---------- настройки ----------
 def load_config():
     cfg = json.loads(json.dumps(DEFAULTS))
     try:
-        cfg.update(json.loads(CONFIG.read_text(encoding="utf-8")))
+        stored = json.loads(CONFIG.read_text(encoding="utf-8"))
+        if isinstance(stored, dict):
+            cfg.update(stored)
+            # Конфиги прошлых выпусков уже принадлежат существующим пользователям.
+            # Новый мастер показываем только при действительно новой установке.
+            if stored and "setup_complete" not in stored:
+                cfg["setup_complete"] = True
     except (OSError, ValueError):
         pass
     return cfg
 
 
-SETTINGS = ("accent", "tile", "minimize_on_launch", "only_installed", "welcomed", "steam_key",
+SETTINGS = ("accent", "tile", "minimize_on_launch", "only_installed", "welcomed", "key_intro_seen", "steam_key",
+            "setup_complete",
+            "currency", "currency_intro_seen",
             "deal_sort", "deal_min", "wish_alert_min", "sort", "pattern", "pattern_op", "drift", "effect", "bg_dim")
 
 
@@ -225,7 +238,7 @@ def fetch_achievements(key, sid, appid, game_name):
         hidden = bool(definition.get("hidden")) and not unlocked
         items.append({"id": code, "name": "Скрытое достижение" if hidden else definition.get("displayName") or code,
                       "description": "Откроется после получения" if hidden else definition.get("description", ""),
-                      "icon": definition.get("icon" if unlocked else "icongray", ""),
+                       "icon": str(definition.get("icon" if unlocked else "icongray") or definition.get("icon") or "").replace("http://", "https://", 1),
                       "unlocked": unlocked, "time": int(state.get("unlocktime") or 0) if unlocked else 0})
     return {"name": game_name, "items": items, "status": "ok", "updated": time.time()}
 
@@ -264,10 +277,10 @@ def deal_score(deal):
     return deal["discount"] / 100 * (deal["rating"] / 100) ** 2 * math.log10(deal["reviews"] + 10)
 
 
-def fetch_deals():
+def fetch_deals(cc="ru"):
     found = {}
     for start in (0, 100, 200):
-        query = urllib.parse.urlencode({"specials": 1, "filter": "topsellers", "category1": 998, "cc": "ru",
+        query = urllib.parse.urlencode({"specials": 1, "filter": "topsellers", "category1": 998, "cc": cc,
                                         "l": "english", "start": start, "count": 100, "infinite": 1, "json": 1})
         try:
             data = json.loads(fetch(f"https://store.steampowered.com/search/results/?{query}"))
@@ -292,14 +305,16 @@ def wish_deal(appid, name, price, rank=0):
     discount = price.get("discount_percent", 0)
     return {"appid": appid, "name": name, "discount": discount, "price": price.get("final", 0),
             "old": price.get("initial_formatted", "") if discount else "",
-            "new": price.get("final_formatted", ""), "rating": 0, "reviews": 0, "rank": rank, "score": discount,
-            "cover": f"{STEAM_CDN}/{appid}/library_600x900.jpg", "fallback": f"{STEAM_CDN}/{appid}/header.jpg"}
+            "new": price.get("final_formatted", ""), "secondary": price.get("secondary_formatted", ""),
+            "price_note": price.get("price_note", ""), "rating": 0, "reviews": 0, "rank": rank, "score": discount,
+            "cover": f"{STEAM_CDN}/{appid}/library_600x900.jpg", "fallback": f"{STEAM_CDN}/{appid}/header.jpg",
+            "approx": price.get("approx", False), "price_region": price.get("price_region", "")}
 
 
-def fetch_prices(appids):
+def fetch_prices(appids, cc="ru"):
     prices = {}
     for i in range(0, len(appids), 50):
-        query = urllib.parse.urlencode({"appids": ",".join(appids[i:i + 50]), "cc": "ru",
+        query = urllib.parse.urlencode({"appids": ",".join(appids[i:i + 50]), "cc": cc,
                                         "filters": "price_overview"})
         data = json.loads(fetch(f"https://store.steampowered.com/api/appdetails?{query}"))
         for appid, item in data.items():
@@ -309,6 +324,91 @@ def fetch_prices(appids):
     return prices
 
 
+_fx_cache = {"rate": 0.0, "updated": 0}
+
+
+def kzt_to_rub_rate():
+    """Курс для примерного отображения; при сбое используем сохранённое значение."""
+    if not _fx_cache["rate"]:
+        try:
+            saved = json.loads(FX_RATES.read_text(encoding="utf-8"))
+            rate = float(saved.get("rate", 0))
+            if 0 < rate < 10:
+                _fx_cache.update(rate=rate, updated=float(saved.get("updated", 0)))
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+    if _fx_cache["rate"] and time.time() - _fx_cache["updated"] < 24 * 3600:
+        return _fx_cache["rate"]
+    try:
+        payload = json.loads(fetch("https://open.er-api.com/v6/latest/KZT", timeout=6))
+        rate = float((payload.get("rates") or {}).get("RUB", 0))
+        if not 0 < rate < 10:
+            raise ValueError("Курс валют недоступен")
+        _fx_cache.update(rate=rate, updated=time.time())
+        FX_RATES.parent.mkdir(parents=True, exist_ok=True)
+        FX_RATES.write_text(json.dumps(_fx_cache), encoding="utf-8")
+    except (OSError, ValueError, TypeError):
+        if not _fx_cache["rate"]:
+            return 0
+    return _fx_cache["rate"]
+
+
+def approx_minor(value, currency, rate):
+    amount = round((value * rate if currency == "RUB" else value / rate) / 100)
+    return f"≈ {amount:,} {'₽' if currency == 'RUB' else '₸'}".replace(",", " ")
+
+
+def display_price(ru=None, kz=None, us=None, currency="RUB"):
+    """Одна цена для карточек и страницы игры, с явной пометкой региона."""
+    order = (("KZ", kz), ("RU", ru)) if currency == "KZT" else (("RU", ru), ("KZ", kz))
+    region, source = next(((region, value) for region, value in order if value), ("US", us))
+    if not source:
+        return {}
+    result = dict(source, price_region=region, secondary_formatted="", price_note="")
+    result.setdefault("final_formatted", "")
+    need_fx = region == "KZ" or (region == "RU" and currency == "KZT" and not kz)
+    rate = kzt_to_rub_rate() if need_fx else 0
+    if region == "KZ":
+        if rate:
+            rub = approx_minor(source["final"], "RUB", rate)
+            if currency == "RUB":
+                result["final_formatted"] = rub
+                if source.get("discount_percent") and source.get("initial"):
+                    result["initial_formatted"] = approx_minor(source["initial"], "RUB", rate)
+                result["secondary_formatted"] = source.get("final_formatted", "")
+            else:
+                result["secondary_formatted"] = rub
+        result["price_note"] = ("Цена Steam Казахстана; для России цена не найдена" if currency == "RUB"
+                                else "")
+    elif region == "RU":
+        if kz:
+            result["secondary_formatted"] = kz.get("final_formatted", "")
+        elif currency == "KZT" and rate:
+            result["final_formatted"] = approx_minor(source["final"], "KZT", rate)
+            result["secondary_formatted"] = source.get("final_formatted", "")
+            if source.get("discount_percent") and source.get("initial"):
+                result["initial_formatted"] = approx_minor(source["initial"], "KZT", rate)
+        if currency == "KZT":
+            result["price_note"] = "Цена Steam России; для Казахстана цена не найдена"
+    else:
+        result["price_note"] = "Цена Steam США; цены для Казахстана и России не найдены"
+    return result
+
+
+def prices_for_currency(appids, currency="RUB"):
+    """Проверяем RU и KZ, затем USD только для игр без цены в обоих регионах."""
+    if not appids:
+        return {}
+    primary, secondary = ("kz", "ru") if currency == "KZT" else ("ru", "kz")
+    first = fetch_prices(appids, primary)
+    second = fetch_prices(appids, secondary)
+    ru, kz = (first, second) if primary == "ru" else (second, first)
+    missing = [appid for appid in appids if appid not in ru and appid not in kz]
+    us = fetch_prices(missing, "us") if missing else {}
+    return {appid: display_price(ru.get(appid), kz.get(appid), us.get(appid), currency)
+            for appid in appids}
+
+
 def price_drops(wishlist, prices, min_discount=30):
     """Учитывает порог скидки и возвращает игры, о новой цене которых пора сообщить."""
     drops = []
@@ -316,10 +416,13 @@ def price_drops(wishlist, prices, min_discount=30):
         price = prices.get(appid)
         if not price:
             continue
+        if wish.get("notified") is not None and "notified_region" not in wish:
+            wish["notified_region"] = price.get("price_region")
         if int(price.get("discount_percent") or 0) < max(1, min_discount):
             wish.pop("notified", None)
-        elif wish.get("notified") is None or price["final"] < wish["notified"]:
+        elif wish.get("notified_region") != price.get("price_region") or wish.get("notified") is None or price["final"] < wish["notified"]:
             wish["notified"] = price["final"]
+            wish["notified_region"] = price.get("price_region")
             drops.append(wish_deal(appid, wish["name"], price))
     return drops
 
@@ -523,6 +626,28 @@ def running_games(games):
     return active
 
 
+def game_processes(game):
+    """Only processes whose executable belongs to this game's install folder or exact custom path."""
+    folder = game.get("folder")
+    exact = game.get("exe")
+    if not folder and not exact:
+        return []
+    folder = os.path.normcase(os.path.abspath(folder)) if folder else ""
+    exact = os.path.normcase(os.path.abspath(exact)) if exact else ""
+    found = []
+    for proc in psutil.process_iter(["pid", "exe"]):
+        try:
+            path = proc.info["exe"]
+            if not path or proc.pid == os.getpid():
+                continue
+            path = os.path.normcase(os.path.abspath(path))
+            if path == exact or (folder and os.path.commonpath((folder, path)) == folder):
+                found.append(proc)
+        except (OSError, ValueError, psutil.Error):
+            continue
+    return found
+
+
 # ---------- интерфейс <-> Python ----------
 def giveaway_entry(raw):
     if str(raw.get("type", "")).lower() != "game":
@@ -553,10 +678,12 @@ class Api:
         self._games = {}
         self._maximized = False
         self._quitting = False
+        self._ui_ready = False
         self._tray = None
         self._running = []
         self._deals = []
         self._deals_time = 0
+        self._deals_currency = ""
         self._giveaway_lock = threading.RLock()
         try:
             self._giveaway_cache = json.loads(GIVEAWAYS.read_text(encoding="utf-8"))
@@ -584,16 +711,16 @@ class Api:
 
     def get_deals(self, force=False):
         error = ""
-        if force or not self._deals or time.time() - self._deals_time > 3600:
+        cfg = load_config()
+        currency = cfg.get("currency") or "RUB"
+        if force or not self._deals or self._deals_currency != currency or time.time() - self._deals_time > 3600:
             try:
-                deals = fetch_deals()
+                deals = fetch_deals("kz" if currency == "KZT" else "ru")
                 if not deals:
                     raise ValueError("пустой список")
-                self._deals, self._deals_time = deals, time.time()
+                self._deals, self._deals_time, self._deals_currency = deals, time.time(), currency
             except (OSError, ValueError, KeyError, TypeError):
                 error = "Не удалось получить скидки. Проверь интернет"
-        with LOCK:
-            cfg = load_config()
         owned = {str(o["appid"]) for o in cfg["owned"]}
         owned |= {g["id"].split(":")[1] for g in scan_steam()}
         return {"deals": [d for d in self._deals if d["appid"] not in owned], "error": error}
@@ -669,6 +796,10 @@ class Api:
         webbrowser.open(url)
         return ""
 
+    def open_fx_source(self):
+        webbrowser.open("https://www.exchangerate-api.com/")
+        return ""
+
     def get_games(self):
         with LOCK:
             cfg = load_config()
@@ -709,6 +840,7 @@ class Api:
                 "time": steam_time.get(g["id"], 0) if g["source"] == "Steam" else cfg["playtime"].get(g["id"], 0),
             })
         visible.sort(key=lambda g: (not g["installed"], g["name"].lower()))
+        self._ui_ready = True
         return {"games": visible, "running": self._running, "settings": self.settings(), "version": VERSION}
 
     def settings(self):
@@ -720,9 +852,130 @@ class Api:
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(result["accent"])):
             result["accent"] = "#ffffff"
         return dict(result, autostart=autostart(), steam_id=steam_id(), hidden=len(cfg["hidden"]),
-                    has_bg=bool(cfg["bg_image"]))
+                    has_bg=bool(cfg["bg_image"]), developer=developer_enabled())
+
+    def developer_info(self):
+        if not developer_enabled():
+            return {"error": "Доступ закрыт"}
+        games = list(self._games.values())
+        return {"games": len(games), "installed": sum(bool(g.get("installed")) for g in games),
+                "running": len(self._running), "version": VERSION}
+
+    def game_details(self, game_id):
+        game = self._games.get(game_id)
+        appid = game_id.split(":", 1)[1]
+        result = {"screenshots": [], "trailers": [], "description": "", "genres": [],
+                  "categories": [], "developer": "", "price": "", "price_secondary": "", "price_note": ""}
+        if not game_id.startswith("steam:") or not appid.isdigit():
+            return result
+        try:
+            currency = load_config().get("currency") or "RUB"
+            regions = ("kz", "ru", "us") if currency == "KZT" else ("ru", "kz", "us")
+            data, details_region = {}, ""
+            for cc in regions:
+                try:
+                    url = "https://store.steampowered.com/api/appdetails?" + urllib.parse.urlencode(
+                        {"appids": appid, "l": "russian", "cc": cc})
+                    entry = json.loads(fetch(url, timeout=7)).get(appid, {})
+                    if entry.get("success") and isinstance(entry.get("data"), dict):
+                        data, details_region = entry["data"], cc
+                        break
+                except (OSError, ValueError, TypeError):
+                    continue
+            if not data:
+                return result
+            result["screenshots"] = [s.get("path_full") for s in (data.get("screenshots") or [])[:8]
+                                     if s.get("path_full", "").startswith("https://")]
+            result["trailers"] = [{"name": movie.get("name", "Трейлер"),
+                                   "poster": str(movie.get("thumbnail", "")).replace("http://", "https://", 1)}
+                                  for movie in (data.get("movies") or [])[:4]
+                                  if str(movie.get("thumbnail", "")).startswith(("https://", "http://"))]
+            result["description"] = html.unescape(re.sub(r"<[^>]+>", "", data.get("short_description", "")))[:500]
+            result["genres"] = [g.get("description", "") for g in data.get("genres", [])[:3]]
+            result["categories"] = [c.get("description", "") for c in (data.get("categories") or [])
+                                    if c.get("description")]
+            result["developer"] = ", ".join(data.get("developers", [])[:2])
+            if data.get("is_free"):
+                result["price"] = "Бесплатно"
+            else:
+                regional = {details_region: data.get("price_overview") or {}}
+                for cc in ("ru", "kz"):
+                    if cc not in regional:
+                        try:
+                            regional[cc] = fetch_prices([appid], cc).get(appid, {})
+                        except (OSError, ValueError, KeyError, TypeError):
+                            regional[cc] = {}
+                if not regional.get("ru") and not regional.get("kz") and "us" not in regional:
+                    try:
+                        regional["us"] = fetch_prices([appid], "us").get(appid, {})
+                    except (OSError, ValueError, KeyError, TypeError):
+                        regional["us"] = {}
+                shown = display_price(regional.get("ru"), regional.get("kz"), regional.get("us"), currency)
+                result["price"] = shown.get("final_formatted", "")
+                result["price_secondary"] = shown.get("secondary_formatted", "")
+                result["price_note"] = shown.get("price_note", "") if shown else "Цену в Steam пока не удалось найти"
+        except (OSError, ValueError, TypeError, urllib.error.URLError):
+            pass
+        return result
+
+    def get_friends(self):
+        cfg, sid = load_config(), steam_id()
+        if not sid or not cfg["steam_key"]:
+            return {"friends": [], "error": "Войди в Steam и укажи ключ Steam Web API в настройках"}
+        try:
+            query = urllib.parse.urlencode({"key": cfg["steam_key"], "steamid": sid, "relationship": "friend"})
+            data = json.loads(fetch("https://api.steampowered.com/ISteamUser/GetFriendList/v1/?" + query))
+            ids = [f["steamid"] for f in data.get("friendslist", {}).get("friends", []) if f.get("steamid")]
+            friends = []
+            for start in range(0, len(ids), 100):
+                params = urllib.parse.urlencode({"key": cfg["steam_key"], "steamids": ",".join(ids[start:start + 100])})
+                page = json.loads(fetch("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?" + params))
+                friends.extend(page.get("response", {}).get("players", []))
+            friends.sort(key=lambda f: (not bool(f.get("gameextrainfo")), f.get("personastate", 0) == 0,
+                                        f.get("personaname", "").lower()))
+            return {"friends": [{"id": f["steamid"], "name": f.get("personaname", "Друг"),
+                                  "avatar": f.get("avatarfull", ""), "game": f.get("gameextrainfo", ""),
+                                  "gameid": str(f.get("gameid", "")), "online": f.get("personastate", 0) != 0}
+                                 for f in friends], "error": ""}
+        except (OSError, ValueError, KeyError, TypeError, urllib.error.HTTPError):
+            return {"friends": [], "error": "Не удалось получить друзей Steam. Проверь ключ и приватность списка друзей"}
+
+    def open_friend(self, steamid):
+        if not str(steamid).isdigit():
+            return "Профиль не найден"
+        if steam_path():
+            try:
+                os.startfile(f"steam://url/SteamIDPage/{steamid}")
+                return ""
+            except OSError:
+                pass
+        webbrowser.open(f"https://steamcommunity.com/profiles/{steamid}/")
+        return ""
+
+    def add_steam_friend(self):
+        webbrowser.open("https://steamcommunity.com/my/friends/add")
+        return ""
+
+    def newyear_reminder(self, year):
+        now = datetime.now()
+        if now.month != 12 or now.day != 31 or now.hour != 23 or now.minute < 45:
+            return False
+        if int(year) != now.year + 1:
+            return False
+        cfg = load_config()
+        if cfg.get("newyear_reminded") == year:
+            return False
+        update(lambda c: c.update(newyear_reminded=year))
+        if self._tray:
+            try:
+                self._tray.notify("Приглашаем на обратный отсчёт в FROLOW CLIENT!", "Скоро Новый год")
+            except Exception:
+                pass
+        return True
 
     def set_setting(self, name, value):
+        if name == "currency" and value not in ("RUB", "KZT"):
+            return "Выбери рубли или тенге"
         if name == "autostart":
             if not getattr(sys, "frozen", False):
                 return "Автозапуск работает только в .exe"
@@ -766,10 +1019,11 @@ class Api:
 
     def get_wishlist(self):
         with LOCK:
-            wishlist = load_config()["wishlist"]
+            cfg = load_config()
+            wishlist = cfg["wishlist"]
         error, prices = "", {}
         try:
-            prices = fetch_prices(list(wishlist))
+            prices = prices_for_currency(list(wishlist), cfg.get("currency") or "RUB")
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             error = "Не удалось узнать цены. Проверь интернет"
         deals = [wish_deal(a, w["name"], prices.get(a), i) for i, (a, w) in enumerate(wishlist.items())]
@@ -779,18 +1033,53 @@ class Api:
         term = str(term).strip()[:120]
         if len(term) < 2:
             return []
-        query = urllib.parse.urlencode({"term": term, "l": "english", "cc": "ru"})
         try:
-            items = json.loads(fetch(f"https://store.steampowered.com/api/storesearch/?{query}"))["items"]
+            currency = load_config().get("currency") or "RUB"
+            regions = ("kz", "ru", "us") if currency == "KZT" else ("ru", "kz", "us")
+            def search_region(cc):
+                query = urllib.parse.urlencode({"term": term, "l": "russian", "cc": cc})
+                return json.loads(fetch(f"https://store.steampowered.com/api/storesearch/?{query}"))["items"]
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                futures = {cc: pool.submit(search_region, cc) for cc in regions}
+                found = {}
+                for cc in regions:
+                    try:
+                        found[cc] = futures[cc].result()
+                    except (OSError, ValueError, KeyError, TypeError):
+                        found[cc] = []
+            if not any(found.values()):
+                return None
+            items = {}
+            for cc in regions:
+                for item in found[cc]:
+                    if item.get("type", "app") == "app" and str(item.get("id", "")).isdigit():
+                        items.setdefault(str(item["id"]), item)
+            items = dict(list(items.items())[:80])
+            ids = list(items)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                ru_future = pool.submit(fetch_prices, ids, "ru")
+                kz_future = pool.submit(fetch_prices, ids, "kz")
+                try:
+                    ru_prices = ru_future.result()
+                except (OSError, ValueError, KeyError, TypeError):
+                    ru_prices = {}
+                try:
+                    kz_prices = kz_future.result()
+                except (OSError, ValueError, KeyError, TypeError):
+                    kz_prices = {}
+            missing = [appid for appid in ids if appid not in ru_prices and appid not in kz_prices]
+            try:
+                us_prices = fetch_prices(missing, "us") if missing else {}
+            except (OSError, ValueError, KeyError, TypeError):
+                us_prices = {}
             results = []
-            for item in items:
-                if item.get("type", "app") != "app":
-                    continue
-                price = item.get("price") or {}
-                value = price.get("final", 0)
-                card = wish_deal(str(item["id"]), item["name"],
-                                 {"final": value, "final_formatted": price.get("final_formatted") or
-                                  (f"{value // 100} руб." if value else "")}, len(results))
+            for appid, item in items.items():
+                price = display_price(ru_prices.get(appid), kz_prices.get(appid), us_prices.get(appid), currency)
+                if not price and (item.get("price") or {}).get("final_formatted", "").lower() in ("free", "бесплатно"):
+                    price = {"final": 0, "final_formatted": "Бесплатно"}
+                card = wish_deal(appid, item["name"], price, len(results))
+                if not price:
+                    card["price_note"] = "Цену в Steam пока не удалось найти"
                 card["fallback"] = item.get("tiny_image") or card["fallback"]
                 results.append(card)
             return results
@@ -889,10 +1178,11 @@ class Api:
 
     def _check_wishlist(self):
         with LOCK:
-            wishlist = load_config()["wishlist"]
+            cfg = load_config()
+            wishlist = cfg["wishlist"]
         if not wishlist:
             return
-        prices = fetch_prices(list(wishlist))
+        prices = prices_for_currency(list(wishlist), cfg.get("currency") or "RUB")
         drops = []
         update(lambda c: drops.extend(price_drops(c["wishlist"], prices, c["wish_alert_min"])))
         if drops and self._tray:
@@ -1055,6 +1345,37 @@ class Api:
             self.minimize()
         return ""
 
+    def stop_game(self, game_id, force=False):
+        game = self._games.get(game_id)
+        if not game or not game.get("installed"):
+            return {"stopped": False, "error": "Игра не найдена"}
+        processes = game_processes(game)
+        if not processes:
+            return {"stopped": False, "error": "Не удалось определить процесс игры. Закрой её в самой игре или через Steam"}
+        if force:
+            for proc in processes:
+                try:
+                    proc.terminate()
+                except psutil.Error:
+                    pass
+        else:
+            ids = {proc.pid for proc in processes}
+            callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+            user32 = ctypes.windll.user32
+            def close_window(hwnd, _):
+                pid = ctypes.c_ulong()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value in ids and user32.IsWindowVisible(hwnd):
+                    user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE, lets the game handle unsaved progress
+                return True
+            user32.EnumWindows(callback_type(close_window), 0)
+        _, alive = psutil.wait_procs(processes, timeout=3)
+        if alive:
+            return {"stopped": False, "needs_force": not force,
+                    "error": "Игра не ответила на закрытие" if not force else "Некоторые процессы игры ещё работают"}
+        self._running = [item for item in self._running if item != game_id]
+        return {"stopped": True, "error": ""}
+
     def open_folder(self, game_id):
         game = self._games.get(game_id, {})
         folder = game.get("folder") or (os.path.dirname(game.get("exe", "")) if game.get("exe") else "")
@@ -1152,7 +1473,7 @@ class Api:
         self._window.destroy()
 
     def _on_closing(self):
-        if self._quitting or not self._tray:
+        if self._quitting or not self._tray or not self._ui_ready:
             return True
         threading.Timer(0.05, self.close).start()
         return False
@@ -1207,20 +1528,65 @@ body:before{content:"";position:fixed;width:600px;height:600px;right:-220px;top:
 button,input{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer}
 aside{position:relative;z-index:1;width:215px;flex:none;background:#0a0a0ad1;border-right:1px solid #1a1a1a;padding:26px 12px 10px;display:flex;flex-direction:column;gap:5px}
-.brand{text-align:center;margin-bottom:22px}
-.logo{font-size:30px;font-weight:900;letter-spacing:3px;color:var(--a);text-shadow:0 0 16px var(--a)}
+ .brand{text-align:center;margin-bottom:24px}
+ .logo{display:flex;align-items:center;justify-content:center;color:var(--a)}
+ .brand-mark{width:90px;height:90px;object-fit:contain}
+ .brand-symbol{position:relative;width:96px;height:94px;flex:none;display:inline-grid;place-items:center;animation:markFloat 5s ease-in-out infinite;filter:drop-shadow(0 0 12px color-mix(in srgb,var(--a) 42%,transparent));transition:transform .5s var(--ease),filter .5s var(--ease)}
+ .brand-symbol .hat{z-index:2;width:35px;left:14px;top:-4px;transform:rotate(-24deg);filter:drop-shadow(0 3px 4px #000b)}
+ .brand:hover .brand-symbol{transform:rotate(-5deg) scale(1.08);filter:drop-shadow(0 0 9px color-mix(in srgb,var(--a) 55%,transparent))}
+ .brand-symbol .hat{animation:none}
+ @keyframes markFloat{50%{translate:0 -2px}}
 .f{position:relative;display:inline-block}
 .hat{position:absolute;width:27px;left:-14px;top:-11px;transform-origin:75% 90%;animation:sway 3.2s ease-in-out infinite;
  pointer-events:none;filter:drop-shadow(0 2px 3px #000)}
 @keyframes sway{0%,100%{transform:rotate(-20deg)}50%{transform:rotate(-13deg)}}
-.sub{font-size:11px;letter-spacing:9px;padding-left:9px;color:#777}
+ .sub{font-size:10px;letter-spacing:8px;padding-left:8px;color:#777;margin-top:-3px}
 .tab{text-align:left;white-space:nowrap;font-size:14px;padding:10px 14px;border-radius:10px;color:#777;transition:.35s var(--ease)}
 .tab:hover{background:#141414;color:#fff;padding-left:18px}
 .tab.on{background:#181818;color:#fff;box-shadow:inset 3px 0 var(--a)}
-#gear{margin-top:auto}
-#ver{text-align:center;font-size:10px;color:#333;margin-top:4px}
+ #gear{margin-top:auto}body.seasonal #newyear{margin-top:auto}body.seasonal #gear{margin-top:0}
+ #newyear{color:#fff;border:1px solid #6b2929;background:#210d0d;box-shadow:0 0 15px #a4323236;animation:seasonGlow 3s ease-in-out infinite}
+ #newyear span{color:#fff;text-shadow:0 0 7px #f04444}@keyframes seasonGlow{50%{box-shadow:0 0 25px #d6404070}}
+ #grid.newyear-page{display:flex;align-items:center;justify-content:center;text-align:center;padding:22px 28px 34px}
+ .newyear-view{position:relative;isolation:isolate;width:100%;max-width:930px;min-height:min(540px,calc(100vh - 115px));overflow:hidden;
+  display:flex;flex-direction:column;justify-content:center;align-items:center;padding:72px 28px 58px;border:1px solid #593033;border-radius:26px;
+  background:radial-gradient(ellipse at 50% 100%,#63252a70 0%,transparent 55%),radial-gradient(ellipse at 50% 25%,#3b151c66 0%,transparent 55%),#100e11e8;
+  box-shadow:inset 0 1px #ffffff18,0 30px 80px #0009,0 0 36px #a92d3528;animation:winterEnter .8s var(--ease) both}
+ .newyear-view:before{content:"";position:absolute;inset:auto -12% -42% -12%;height:65%;border-radius:50%;border:1px solid #e6536250;
+  box-shadow:0 0 60px #a8243655,inset 0 0 48px #be344040;z-index:-1;animation:winterPulse 5s ease-in-out infinite}
+ .newyear-view:after{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,#f3b2b787,transparent)}
+ .newyear-kicker{color:#efb6ba;font-size:11px;font-weight:650;letter-spacing:4px;text-transform:uppercase;margin-bottom:16px}
+ .newyear-view h2{font-size:clamp(27px,4vw,43px);font-weight:650;letter-spacing:-1.3px;line-height:1.13;text-shadow:0 0 32px #e8667360}
+ .newyear-view p{color:#b4a5a7;font-size:13px;line-height:1.55}.newyear-copy{max-width:490px;margin-top:24px}
+ .newyear-clock{display:flex;align-items:center;justify-content:center;white-space:nowrap;width:100%;margin:30px 0 4px;
+  font:700 clamp(35px,6.1vw,80px)/1.1 Consolas,'Segoe UI',monospace;font-variant-numeric:tabular-nums;letter-spacing:-.055em;
+  color:#fff;text-shadow:0 0 16px #f4c8cb70,0 0 44px #ea425b55}
+ .newyear-clock span{display:inline-block;min-width:2ch}.newyear-clock span.tick{animation:clockTick .3s var(--ease)}
+ .newyear-clock i{font-style:normal;color:#e9717d;font-weight:300;margin:0 .06em;animation:colonGlow 2s ease-in-out infinite}
+ .newyear-labels{display:flex;justify-content:space-between;max-width:665px;width:95%;padding:0 3px;color:#9e7579;font-size:10px;letter-spacing:2px;text-transform:uppercase}
+ .newyear-view.near .newyear-clock{color:#fff3f3;text-shadow:0 0 22px #ffcbd0,0 0 64px #fb445d}
+ .newyear-view.near{box-shadow:inset 0 1px #ffffff20,0 30px 80px #0009,0 0 60px #bd304a66}
+ .winter-ornament{position:absolute;top:-3px;width:1px;height:85px;background:linear-gradient(#e9babb66,#e9babb16);transform-origin:top;animation:ornamentSway 5s ease-in-out infinite}
+ .winter-ornament:after{content:"✦";position:absolute;left:-18px;bottom:-24px;width:36px;height:36px;color:#f4d0d0;font-size:25px;text-shadow:0 0 18px #ee5e74}
+ .winter-ornament.left{left:16%}.winter-ornament.right{right:16%;height:110px;animation-delay:-2.2s}
+ .winter-ornament.right:after{content:"❄";font-size:30px}
+ .winter-spark{position:absolute;color:#fff9;font-size:13px;text-shadow:0 0 12px #fff;animation:sparkFloat 6s ease-in-out infinite;pointer-events:none}
+ .winter-spark.s1{left:12%;top:46%}.winter-spark.s2{right:12%;top:33%;animation-delay:-2s}.winter-spark.s3{right:25%;bottom:16%;animation-delay:-4s}
+ .winter-horizon{position:absolute;left:10%;right:10%;bottom:22px;height:34px;border-top:1px solid #e5748060;border-radius:50%;box-shadow:0 -16px 30px #d6424d24;opacity:.72}
+ .newyear-fireworks{position:relative;width:210px;height:115px;margin-bottom:8px}.newyear-fireworks i{position:absolute;width:9px;height:9px;border-radius:50%;left:50%;top:42%;box-shadow:0 -42px #fff,30px -30px #e98291,42px 0 #fff,30px 30px #e98291,0 42px #fff,-30px 30px #e98291,-42px 0 #fff,-30px -30px #e98291;animation:fireworkBurst 2.8s ease-out infinite}
+ .newyear-fireworks i:nth-child(2){left:22%;top:64%;transform:scale(.6);animation-delay:-1s}.newyear-fireworks i:nth-child(3){left:78%;top:38%;transform:scale(.7);animation-delay:-1.8s}
+ @keyframes winterEnter{from{opacity:0;transform:translateY(22px) scale(.97)}to{opacity:1;transform:none}}
+ @keyframes winterPulse{50%{box-shadow:0 0 85px #b22c4c77,inset 0 0 70px #c943554d}}
+ @keyframes clockTick{from{opacity:.6;transform:translateY(-5px)}to{opacity:1;transform:none}}
+ @keyframes colonGlow{50%{opacity:.38;text-shadow:0 0 22px #ff8f9d}}
+ @keyframes ornamentSway{50%{transform:rotate(5deg)}}@keyframes sparkFloat{50%{transform:translateY(-12px);opacity:.4}}
+ @keyframes fireworkBurst{0%{opacity:0;scale:.25}35%{opacity:1}80%,100%{opacity:0;scale:1.3}}
+  #ver{text-align:center;font-size:9px;color:#4f4f4f;letter-spacing:.3px;margin-top:6px}
+  #fx-source{font-size:10px;color:#777;text-decoration:underline;text-underline-offset:2px;transition:color .25s}#fx-source:hover{color:#ccc}
 main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative;z-index:1}
-.bar{height:40px;display:flex}.bar .drag{flex:1}
+ .bar{height:40px;display:flex}.bar .drag{flex:1}
+ .bar .friends-button{width:38px;border-radius:9px;color:#aaa;transition:background .3s,color .3s,box-shadow .3s,transform .3s}
+ .bar .friends-button:hover,.bar .friends-button.on{color:var(--a);background:#191919;box-shadow:0 0 16px color-mix(in srgb,var(--a) 35%,transparent);transform:translateY(-1px)}
 .bar button{width:44px;color:#666}.bar button:hover{background:#181818;color:#fff}
 .tools{display:flex;gap:14px;padding:4px 28px 12px;align-items:center}
 input[type=text],input[type=password],#search{flex:1;min-width:0;background:#0e0e0e;border:1px solid #222;border-radius:12px;
@@ -1234,6 +1600,10 @@ label.check{display:flex;gap:8px;align-items:center;font-size:13px;color:#999;wh
 .ghost:hover{border-color:var(--a)}
 #grid{flex:1;overflow-y:auto;padding:24px 28px 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--tile),1fr));
  gap:58px 24px;align-content:start}
+ .library-filters{grid-column:1/-1;display:flex;gap:7px;flex-wrap:wrap;margin:-13px 0 0}
+ .library-filters button{border:1px solid #282828;background:#111b;border-radius:10px;padding:8px 11px;font-size:12px;color:#999;transition:transform .35s var(--ease),border-color .35s,box-shadow .35s,color .35s}
+ .library-filters button:hover{transform:translateY(-3px);border-color:var(--a);color:#fff;box-shadow:0 0 15px color-mix(in srgb,var(--a) 22%,transparent)}
+ .library-filters button.on{border-color:color-mix(in srgb,var(--a) 55%,#333);color:var(--a);background:color-mix(in srgb,var(--a) 10%,#101010)}
 ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-thumb{background:#262626;border-radius:3px}
 .item{position:relative;cursor:pointer;animation:in .6s var(--ease) both}
 @keyframes in{from{opacity:0;transform:translateY(12px)}}
@@ -1243,6 +1613,9 @@ label.check{display:flex;gap:8px;align-items:center;font-size:13px;color:#999;wh
 .letter{position:absolute;inset:0;display:grid;place-items:center;font-size:52px;font-weight:900;color:#444}
 .item:hover .tile,.item.active .tile{transform:translateY(-6px) scale(1.04);border-color:var(--a);
  box-shadow:0 0 28px color-mix(in srgb,var(--a) 45%,transparent)}
+ .game-card-info{position:absolute;z-index:3;top:7px;left:7px;width:28px;height:28px;border-radius:8px;background:#090909d9;border:1px solid #ffffff55;opacity:0;transform:scale(.8);transition:opacity .3s var(--ease),transform .3s var(--ease),box-shadow .3s}
+ .item:hover .game-card-info,.item:focus-within .game-card-info{opacity:1;transform:scale(1)}
+ .game-card-info:hover{box-shadow:0 0 15px var(--a);color:var(--a)}
 .item:hover img,.item.active img{filter:brightness(1.08)}
 .item.off .tile img{filter:grayscale(1) brightness(.4)}.item.off:hover .tile img{filter:grayscale(.3) brightness(.75)}
 .star{position:absolute;z-index:1;top:9px;right:11px;text-shadow:0 0 6px #000,0 0 3px #000}
@@ -1251,6 +1624,7 @@ label.check{display:flex;gap:8px;align-items:center;font-size:13px;color:#999;wh
  transition:opacity .45s var(--ease),transform .55s var(--ease)}
 .title div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .title .name{font-size:13px;font-weight:600}.title .meta{font-size:11px;color:#777}
+.price-secondary{font-size:10px;font-weight:400;color:#626262;margin-left:5px;text-shadow:none;white-space:nowrap}.price-region-note{font-size:10px;color:#6d6d6d;margin-top:3px}
 .item.run .meta{color:#4ade80}
 .item:hover .title,.item.active .title{opacity:1;transform:none}
 .empty{grid-column:1/-1;text-align:center;color:#555;padding-top:80px}
@@ -1288,6 +1662,7 @@ label.check{display:flex;gap:8px;align-items:center;font-size:13px;color:#999;wh
 #update-action:hover{filter:brightness(1.15);transform:translateY(-2px)}
 #snow{position:fixed;inset:0;z-index:5;pointer-events:none}
 #grid.deals{gap:86px 24px;padding-top:58px}
+ .deals .item:hover .tile,.deals .item.active .tile{border-color:#4ade80;box-shadow:0 0 28px #4ade8080}
 .deals .title{top:auto;bottom:calc(100% + 11px);transform:translateY(8px)}
 .deals .item:hover .title,.deals .item.active .title{transform:none}
 .title s{color:#555;margin-right:6px}
@@ -1311,9 +1686,8 @@ label.check{display:flex;gap:8px;align-items:center;font-size:13px;color:#999;wh
 @media (prefers-reduced-motion:reduce){.enter aside,.enter main,.drift #pat,.booting{animation:none}}
 #grid.tall{grid-template-columns:repeat(auto-fill,minmax(calc(var(--tile)*.86),1fr));gap:16px}
 .item.tall .tile{aspect-ratio:2/3;border-radius:16px}
-.tile img.cover-bg{object-fit:cover;filter:blur(16px) brightness(.42);transform:scale(1.16)}
-.tile img.cover-art{object-fit:contain}
-.item:hover .tile img.cover-bg{filter:blur(16px) brightness(.55)}
+ .tile img.cover-bg{display:none}
+ .tile img.cover-art{object-fit:cover;object-position:center}
 .item .tile .title{top:auto;bottom:0;left:0;right:0;z-index:2;padding:8px 9px;background:#000d;transform:translateY(100%)}
 .item:hover .tile .title,.item.active .tile .title{transform:none}
 .tile .down{z-index:1}
@@ -1348,11 +1722,14 @@ input[type=color]{width:34px;height:24px;border:0;background:none;cursor:pointer
 .store-art{aspect-ratio:2/3;position:relative;border-radius:18px;overflow:hidden;background:linear-gradient(145deg,#222,#0c0c0c);
  border:1px solid #303030;transition:transform .45s var(--ease),border-color .4s,box-shadow .45s var(--ease)}
 .store-card:hover .store-art,.store-card.active .store-art{transform:translateY(-7px) scale(1.025);border-color:var(--a);box-shadow:0 12px 30px #000b,0 0 20px color-mix(in srgb,var(--a) 25%,transparent)}
+ .catalog-badge{position:absolute;z-index:3;left:8px;right:8px;bottom:8px;padding:6px;border-radius:8px;background:#090909db;border:1px solid #ffffff50;text-align:center;font-size:11px;opacity:0;transform:translateY(7px);transition:opacity .3s var(--ease),transform .3s var(--ease)}
+ .store-card:hover .catalog-badge{opacity:1;transform:none}
 .store-art img{width:100%;height:100%;object-fit:cover;transition:filter .4s,transform .6s var(--ease)}
 .store-card:hover img{filter:brightness(1.12);transform:scale(1.045)}
 .store-art .letter{font-size:46px}.store-art .star{font-size:22px}
 .store-info{padding:10px 3px 4px}.store-name{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.store-price{font-size:12px;color:#929292;margin-top:4px}.store-price strong{color:#55db92;margin-right:6px}
+.store-price{font-size:12px;color:#929292;margin-top:4px;line-height:1.35}.store-price strong{display:block;color:#55db92;margin-bottom:2px}
+.store-price-main{display:inline-block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .view-head{grid-column:1/-1;animation:in .45s var(--ease) both}.view-head h2{font-size:25px;letter-spacing:-.7px}
 .view-head p{font-size:13px;color:#898989;margin-top:6px;line-height:1.5}
 #grid.achievements{display:block;padding-top:20px}
@@ -1364,6 +1741,8 @@ input[type=color]{width:34px;height:24px;border:0;background:none;cursor:pointer
  border-radius:15px;padding:12px;min-width:0;animation:in .55s var(--ease) both;transition:transform .35s var(--ease),border-color .35s,background .35s}
 .ach-event{width:100%;cursor:pointer}.ach-event:hover,.ach-row:hover{transform:translateY(-3px);border-color:var(--a);background:#191919}
 .ach-icon{width:46px;height:46px;flex:none;border-radius:10px;object-fit:cover;background:#202020;border:1px solid #333}
+ .ach-icon-wrap{position:relative;width:46px;height:46px;flex:none;border-radius:10px;overflow:hidden;background:#202020;border:1px solid #333;display:grid;place-items:center}
+ .ach-icon-wrap .ach-icon{position:absolute;inset:0;border:0;border-radius:0}.ach-icon-fallback{color:var(--a);font-size:20px;text-shadow:0 0 12px var(--a)}
 .ach-copy{min-width:0;flex:1}.ach-copy b,.ach-copy span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ach-copy b{font-size:13px}.ach-copy span{font-size:11px;color:#8b8b8b;margin-top:4px}
 .ach-games{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding-bottom:30px}
@@ -1385,6 +1764,68 @@ input[type=color]{width:34px;height:24px;border:0;background:none;cursor:pointer
 .prefs-scroll{flex:1;overflow-y:auto;padding:20px 24px 26px;min-height:0}
 .prefs-panel{display:flex;flex-direction:column;gap:14px;animation:paneIn .45s var(--ease) both}
 .prefs-panel[hidden]{display:none}
+ .welcome-box{width:min(490px,calc(100vw - 32px));border-color:color-mix(in srgb,var(--a) 35%,#333);box-shadow:0 20px 70px #000d,0 0 32px color-mix(in srgb,var(--a) 15%,transparent);animation:windowReveal .55s var(--ease) both}
+ .welcome-box h2{font-size:23px}.welcome-box p{color:#aaa;font-size:13px;line-height:1.55}
+ .welcome-key-status{font-size:12px;color:#c28585}.welcome-key-status.saved{color:#79d9a1}
+ .welcome-box .welcome-note{padding:10px 12px;border:1px solid #553232;background:#240e0e;border-radius:10px;color:#dfaaaa}
+ .welcome-actions{display:flex;gap:8px;flex-wrap:wrap}.welcome-actions button{flex:1;min-width:175px}
+ .welcome-skip{border:1px solid #bd3535;background:#260909;color:#f6a3a3;border-radius:10px;padding:10px 12px;font-size:12px;transition:transform .35s var(--ease),box-shadow .35s,border-color .35s}
+ .welcome-skip:hover{transform:translateY(-3px);border-color:#ff5b5b;box-shadow:0 0 22px #d42b2b66}
+ .welcome-confirm{animation:rise .35s var(--ease) both}.welcome-confirm p{margin:12px 0 18px}.welcome-confirm .welcome-actions{margin-top:14px}
+ .currency-choice{display:flex;gap:8px}.currency-choice button{flex:1;padding:10px;border:1px solid #333;border-radius:10px;transition:transform .3s var(--ease),border-color .3s,box-shadow .3s}
+ .currency-choice button:hover{transform:translateY(-2px);border-color:var(--a)}.currency-choice button.on{border-color:var(--a);box-shadow:0 0 15px color-mix(in srgb,var(--a) 25%,transparent)}
+ .friends-panel{position:fixed;z-index:6;right:0;top:40px;bottom:0;width:min(340px,calc(100vw - 215px));padding:20px;background:#0d0d0d;border-top:1px solid #303030;border-left:1px solid color-mix(in srgb,var(--a) 50%,#333);border-radius:16px 0 0 0;box-shadow:-15px 0 45px #000e,0 0 24px color-mix(in srgb,var(--a) 14%,transparent);transform:translateX(105%);opacity:0;pointer-events:none;transition:transform .55s var(--ease),opacity .4s var(--ease);overflow-y:auto}
+ .friends-panel.show{transform:none;opacity:1;pointer-events:auto}.friends-panel h2{font-size:21px;margin-bottom:5px}.friends-panel p{font-size:12px;color:#888;line-height:1.5}
+ .friends-panel input{width:100%;margin:16px 0 10px}.friend-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 5px;border-bottom:1px solid #252525;text-align:left;transition:background .3s,transform .3s,border-color .3s}
+ .friend-row:hover{background:#1b1b1b;transform:translateX(4px);border-color:var(--a)}.friend-row img{width:42px;height:42px;object-fit:cover;border-radius:9px;background:#222}
+ .friend-row div{min-width:0;flex:1}.friend-row b,.friend-row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.friend-row b{font-size:13px}.friend-row small{font-size:11px;color:#888;margin-top:3px}.friend-row.playing small{color:#65df9c}.friend-dot{width:7px;height:7px;background:#555;border-radius:50%}.friend-row.online .friend-dot{background:#65df9c;box-shadow:0 0 9px #65df9c}
+ .friend-row.selected{background:#1a1a1a;border-color:var(--a)}.friend-detail{padding:9px 10px 12px;border:1px solid #303030;border-top:0;border-radius:0 0 12px 12px;background:#141414;animation:rise .35s var(--ease) both}
+ .friend-detail p{margin:0 0 9px}.friend-actions{display:flex;flex-wrap:wrap;gap:6px}.friend-actions button{padding:7px 9px;font-size:11px;border:1px solid #393939;border-radius:9px;background:#1e1e1e;transition:transform .25s var(--ease),border-color .25s,box-shadow .25s}
+ .friend-actions button:hover{transform:translateY(-2px);border-color:var(--a);box-shadow:0 0 12px color-mix(in srgb,var(--a) 25%,transparent)}
+ #grid.game-page{display:block;padding:18px 28px 36px}
+ .game-loading{display:grid;gap:14px;padding-top:8px}.game-loading-bar,.game-loading-stage{background:linear-gradient(100deg,#181818,#242424,#181818);background-size:200% 100%;animation:loadingSheen 1.8s linear infinite;border-radius:12px}
+ .game-loading-bar{height:28px;width:55%}.game-loading-bar.short{width:35%;height:18px}.game-loading-stage{height:250px;width:100%}
+ @keyframes loadingSheen{to{background-position:-200% 0}}
+ .game-view{animation:rise .45s var(--ease) both}
+ .game-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+ .game-page-head{justify-content:flex-start}
+ .game-top h2{font-size:23px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .game-hero{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(185px,1fr);gap:12px}
+ .game-media{min-width:0}.game-stage{height:250px;position:relative;overflow:hidden;border:1px solid #333;border-radius:14px;background:#111}
+ .game-stage img{width:100%;height:100%;object-fit:cover}
+ .game-stage-backdrop{position:absolute;inset:-22px!important;width:calc(100% + 44px)!important;height:calc(100% + 44px)!important;filter:blur(16px) brightness(.42);opacity:.75}
+ .game-frame{position:absolute;inset:0;opacity:0;transform:scale(1.015);transition:opacity .5s var(--ease),transform .55s var(--ease)}
+ .game-frame.show{opacity:1;transform:none}.game-frame img{display:block}
+ @keyframes gameImage{from{opacity:.3;transform:scale(1.035)}to{opacity:1;transform:none}}
+  .game-thumbs-wrap{display:flex;align-items:center;gap:8px;margin-top:8px;min-width:0}
+  .game-thumbs{position:relative;display:flex;flex:1;min-width:0;gap:7px;overflow-x:auto;padding:5px 1px;scrollbar-width:none;scroll-behavior:smooth;scroll-snap-type:x proximity}
+  .game-thumbs::-webkit-scrollbar{display:none}
+  .game-thumb-nav{flex:none;width:30px;height:42px;border:1px solid #343434;border-radius:10px;background:#141414c9;color:#b9b9b9;font-size:23px;line-height:1;transition:transform .28s var(--ease),border-color .28s,box-shadow .28s,color .28s}
+  .game-thumb-nav:hover{transform:translateY(-2px);border-color:var(--a);color:#fff;box-shadow:0 0 16px color-mix(in srgb,var(--a) 34%,transparent)}
+  .game-thumb-nav:disabled{opacity:.3;cursor:default;transform:none;box-shadow:none;border-color:#343434}
+  .game-thumbs button{position:relative;width:72px;height:42px;flex:none;overflow:hidden;border:1px solid #333;border-radius:7px;scroll-snap-align:center;transition:transform .3s var(--ease),border-color .3s,box-shadow .3s}
+ .trailer-badge{position:absolute;inset:0;display:grid;place-items:center;font-size:17px;color:#fff;text-shadow:0 2px 8px #000;background:#0005}
+ .trailer-open{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;padding:11px 17px;border-radius:12px;background:#0b0b0bda;border:1px solid var(--a);box-shadow:0 0 25px color-mix(in srgb,var(--a) 45%,transparent);transition:filter .3s,box-shadow .3s,scale .3s}
+ .trailer-open:hover{filter:brightness(1.25);scale:1.04;box-shadow:0 0 35px color-mix(in srgb,var(--a) 70%,transparent)}
+ .game-thumbs button:hover{transform:translateY(-3px);border-color:var(--a);box-shadow:0 0 12px color-mix(in srgb,var(--a) 36%,transparent)}
+ .game-thumbs button.on{border-color:var(--a)}.game-thumbs img{width:100%;height:100%;object-fit:cover}
+ .game-side{padding:10px 12px;background:linear-gradient(145deg,color-mix(in srgb,var(--a) 7%,#151515),#101010);border:1px solid #2a2a2a;border-radius:14px;display:flex;flex-direction:column;gap:9px}
+ .game-side-cover{height:92px;width:100%;object-fit:cover;border-radius:9px;background:#222}
+ .game-side p{font-size:12px;color:#aaa;line-height:1.45;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+ .game-price{font-size:19px;font-weight:700;color:var(--a);text-shadow:0 0 16px color-mix(in srgb,var(--a) 36%,transparent)}
+ .game-tags{display:flex;flex-wrap:wrap;gap:5px}.game-tags span{font-size:11px;color:#aaa;border:1px solid #333;border-radius:6px;padding:4px 6px}
+ .game-tags .family-tag{color:#74e6a2;border-color:#378b5b;background:#10371e88;box-shadow:0 0 12px #42c77924}
+ .game-actions{display:flex;align-items:center;gap:9px;margin:17px 0}.game-play{min-width:150px;box-shadow:0 0 20px color-mix(in srgb,var(--a) 30%,transparent);transition:transform .35s var(--ease),box-shadow .35s var(--ease),filter .35s}
+ .game-play:hover{transform:translateY(-3px) scale(1.04);box-shadow:0 0 33px color-mix(in srgb,var(--a) 58%,transparent);filter:brightness(1.12)}
+ .game-play.running{background:#123a28;border:1px solid #3ca46c;color:#a8f4c5;box-shadow:0 0 22px #2fba7559}.game-play.running:hover{transform:none;filter:none}
+ .game-stop{border:1px solid #793737;background:#290e0e;color:#ffc0c0;border-radius:10px;padding:10px 14px;transition:transform .3s var(--ease),border-color .3s,box-shadow .3s}
+ .game-stop:hover{transform:translateY(-2px);border-color:#ff6666;box-shadow:0 0 18px #ee444455}
+ .game-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.game-stat{padding:13px;border:1px solid #2b2b2b;border-radius:11px;background:#111b;transition:border-color .3s,transform .3s,box-shadow .3s}
+ .game-stat:hover{transform:translateY(-3px);border-color:var(--a);box-shadow:0 0 15px color-mix(in srgb,var(--a) 20%,transparent)}
+ .game-stat small{display:block;color:#888;font-size:11px;margin-bottom:6px}.game-stat b{font-size:13px}
+ .game-achievements{margin-top:22px}.game-achievements h3{font-size:15px}.game-achievements p{font-size:12px;color:#777}.game-achievements .ach-feed{grid-template-columns:repeat(3,minmax(0,1fr))}
+ @media(max-width:940px){.game-stage{height:210px}.game-side-cover{height:70px}.game-side p{-webkit-line-clamp:3}}
+ @media(max-width:780px){.game-hero{grid-template-columns:1fr}.game-side-cover{display:none}}
 @keyframes paneIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .pref-card{background:#151515c9;border:1px solid #282828;border-radius:15px;padding:16px;display:flex;flex-direction:column;gap:13px}
 .pref-card h3{font-size:14px;font-weight:650}.pref-card p{font-size:12px;color:#888;line-height:1.45}
@@ -1400,25 +1841,19 @@ input[type=color]{width:34px;height:24px;border:0;background:none;cursor:pointer
 <canvas id="snow"></canvas>
 <aside>
 <div class="brand pywebview-drag-region">
-<div class="logo pywebview-drag-region"><span class="f">F<svg class="hat" viewBox="0 0 64 52">
-<path d="M8 40C12 20 26 5 42 7c11 2 16 12 17 24l-9-8c0 7 0 12 2 17z" fill="#d81f2a"/>
-<rect x="3" y="37" width="54" height="12" rx="6" fill="#fff"/><circle cx="57" cy="33" r="7" fill="#fff"/></svg></span>ROLOW</div>
+ <div class="logo pywebview-drag-region"><span class="brand-symbol"><img class="brand-mark" id="brand-mark" src="__BRAND_LOGO__" alt="FROLOW"><svg class="hat" viewBox="0 0 64 52"><path d="M8 40C12 20 26 5 42 7c11 2 16 12 17 24l-9-8c0 7 0 12 2 17z" fill="#d81f2a"/><rect x="3" y="37" width="54" height="12" rx="6" fill="#fff"/><circle cx="57" cy="33" r="7" fill="#fff"/></svg></span></div>
 <div class="sub">CLIENT</div></div>
 <button class="tab on" data-f="all">▦ &nbsp;Все игры</button>
-<button class="tab" data-f="Steam">◉ &nbsp;Steam</button>
-<button class="tab" data-f="Epic">◆ &nbsp;Epic Games</button>
-<button class="tab" data-f="fav">★ &nbsp;Избранное</button>
 <button class="tab" data-f="discover">⌕ &nbsp;Поиск Steam</button>
-<button class="tab" data-f="off">⬇ &nbsp;Не установленные</button>
-<button class="tab" data-f="Свои">＋ &nbsp;Свои</button>
 <button class="tab" data-f="deals">％ &nbsp;Скидки</button>
 <button class="tab" data-f="giveaways">✦ &nbsp;Раздачи</button>
 <button class="tab" data-f="achievements">◈ &nbsp;Достижения</button>
+ <button class="tab" id="newyear" data-f="newyear" hidden><span>✦</span> &nbsp;До Нового года</button>
 <button class="tab" id="gear">⚙ &nbsp;Настройки</button>
 <button class="tab" id="upd" hidden></button>
-<div id="ver"></div></aside>
+ <div id="ver"></div></aside>
 <main>
-<div class="bar"><div class="drag pywebview-drag-region"></div>
+ <div class="bar"><div class="drag pywebview-drag-region"></div><button class="friends-button" id="friends" title="Друзья Steam" aria-label="Друзья Steam"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6m2 8v-2a6 6 0 0 0-3-5"/></svg></button>
 <button onclick="pywebview.api.minimize()">—</button>
 <button onclick="pywebview.api.toggle_maximize()">▢</button>
 <button onclick="pywebview.api.close()">✕</button></div>
@@ -1429,6 +1864,7 @@ input[type=color]{width:34px;height:24px;border:0;background:none;cursor:pointer
 <div id="grid"><div class="empty">Ищу игры...</div></div>
 </main>
 <div id="menu"></div>
+ <div class="friends-panel" id="friends-panel"><div class="game-top"><h2>Друзья Steam</h2><button class="ghost" id="friends-close">✕</button></div><p id="friends-status">Загружаю список друзей...</p><button class="ghost" id="friend-add">＋ Добавить друга в Steam</button><input type="text" id="friends-search" placeholder="Поиск друга..."><div id="friends-list"></div></div>
 <div class="modal" id="prefs"><div class="box prefs-box">
 <div class="prefs-top"><div><h2>Настройки</h2><p>Настрой клиент под себя</p></div><button class="prefs-close" id="done" title="Закрыть">✕</button></div>
 <div class="prefs-nav">
@@ -1453,6 +1889,7 @@ input[type=color]{width:34px;height:24px;border:0;background:none;cursor:pointer
 <div class="pref-row"><span class="hint" id="sid"></span><button class="ghost" id="savekey">Сохранить</button></div></div>
 <div class="pref-card"><h3>Желаемое</h3><p>Уведомление придёт, когда скидка достигнет выбранного порога.</p>
 <label class="pref-row"><span id="alertlabel">Уведомлять о скидке от 30%</span><input type="range" id="alertmin" min="0" max="90" step="10"></label></div>
+ <div class="pref-card"><h3>Цены Steam</h3><p>Выбери валюту для поиска, скидок и страниц игр.</p><div class="currency-choice" id="prefs-currency"><button data-currency="RUB">₽ Рубли</button><button data-currency="KZT">₸ Тенге</button></div><button id="fx-source" title="Источник примерного курса валют">Rates By Exchange Rate API</button></div>
 <div class="pref-card"><h3>Порядок в библиотеке</h3><div class="pref-actions"><button class="ghost" id="restore"></button><button class="ghost" id="recover">Найти обложки заново</button></div></div>
 </section>
 <section class="prefs-panel" data-pane="client" hidden>
@@ -1460,15 +1897,31 @@ input[type=color]{width:34px;height:24px;border:0;background:none;cursor:pointer
 <label class="pref-row"><span>Открывать вместе с Windows</span><input type="checkbox" id="auto"></label>
 <label class="pref-row"><span>Сворачивать при запуске игры</span><input type="checkbox" id="mini"></label></div>
 <div class="pref-card"><h3>Приложение</h3><div class="pref-actions"><button class="ghost" id="move">Переместить клиент</button><button class="ghost" id="checkupd">Проверить обновления</button></div></div>
+ <div class="pref-card" id="developer-card" style="display:none"><h3>Режим разработчика</h3><p id="developer-info">Локальная диагностика клиента</p><button class="ghost" id="developer-refresh">Обновить данные</button></div>
 </section>
 </div></div></div>
 <div class="modal" id="modal"><div class="box"><div>Новое название</div><input type="text" id="newname" maxlength="80">
 <button class="primary" id="ok">Сохранить</button></div></div>
+ <div class="modal" id="welcome"><div class="box welcome-box"><div id="welcome-setup"><h2>Настроим FROLOW</h2>
+ <p>Выбери валюту цен Steam. Позже её можно изменить в настройках.</p>
+ <div class="currency-choice" id="welcome-currency"><button data-currency="RUB">₽ Рубли</button><button data-currency="KZT">₸ Тенге</button></div>
+ <p>Ключ Steam Web API помогает FROLOW находить неустановленные игры и показывать достижения. Без него эти функции могут работать неполно. Установленные игры останутся доступны.</p>
+ <div class="welcome-note">⚠ Ключ хранится на этом компьютере. Не передавай его другим.</div>
+ <div class="welcome-key-status" id="welcome-key-status">Проверяю сохранённый ключ...</div>
+ <input type="password" id="welcome-key" placeholder="Ключ Steam Web API" autocomplete="off">
+ <div class="welcome-actions"><button class="ghost" id="welcome-get">Получить ключ</button><button class="primary" id="welcome-save">Сохранить и продолжить</button></div>
+ <button class="welcome-skip" id="welcome-skip">⚠ Продолжить без ключа</button></div>
+ <div class="welcome-confirm" id="welcome-confirm" hidden><h2 id="welcome-confirm-title"></h2><p id="welcome-confirm-text"></p>
+ <div class="welcome-actions"><button class="ghost" id="welcome-confirm-back">Вернуться</button><button class="welcome-skip" id="welcome-confirm-next">Подтвердить</button></div></div></div></div>
+ <div class="modal" id="force-stop"><div class="box welcome-box"><h2>Игра ещё работает</h2>
+ <p>Обычное закрытие не помогло. Принудительное завершение может потерять несохранённый прогресс.</p>
+ <div class="welcome-actions"><button class="ghost" id="force-cancel">Оставить игру</button><button class="welcome-skip" id="force-confirm">Принудительно закрыть</button></div></div></div>
 <div id="toast"></div>
 <div id="update-notice" hidden><div class="update-head"><b id="update-title"></b><button id="update-close" title="Скрыть">✕</button></div>
 <div id="update-text"></div><div class="update-track"><div id="update-bar"></div></div><button id="update-action"></button></div>
 <script>
-let games=[],running=[],settings={},filter='all',timer,current=null,paused=false;
+ let games=[],running=[],settings={},filter='all',libraryFilter='all',gameOpen=null,gameInfo=null,gameAchievements=null,gameImageIndex=0,timer,current=null,paused=false;
+ const gameLaunching=new Set();let forceStopId='';
 const $=s=>document.querySelector(s);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e};
 const findAll=id=>document.querySelectorAll(`[data-id="${CSS.escape(id)}"]`);
@@ -1477,17 +1930,54 @@ function toast(t){$('#toast').textContent=t;$('#toast').classList.add('show');cl
 function accent(c){const s=document.documentElement.style;s.setProperty('--a',c);
  const n=parseInt(c.slice(1),16),light=(.299*(n>>16)+.587*(n>>8&255)+.114*(n&255))>160;
  s.setProperty('--on',light?'#000':'#fff');
- s.setProperty('--bg',c==='#ffffff'?'#050505':`color-mix(in srgb,${c} 4%,#050505)`)}
+  s.setProperty('--bg',c==='#ffffff'?'#050505':`color-mix(in srgb,${c} 4%,#050505)`);tintBrand(c)}
+ const brandSource=new Image();brandSource.onload=()=>tintBrand(settings.accent||'#ffffff');brandSource.src=$('#brand-mark').src;
+ function tintBrand(color){if(!brandSource.complete||!brandSource.naturalWidth)return;
+  const c=document.createElement('canvas');c.width=brandSource.naturalWidth;c.height=brandSource.naturalHeight;
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(brandSource,0,0);
+  const pixels=x.getImageData(0,0,c.width,c.height),rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
+  for(let i=0;i<pixels.data.length;i+=4){const light=(pixels.data[i]+pixels.data[i+1]+pixels.data[i+2])/765;
+   for(let j=0;j<3;j++)pixels.data[i+j]=Math.round(rgb[j]*(.27+.73*light));}
+  x.putImageData(pixels,0,0);$('#brand-mark').src=c.toDataURL('image/png')}
+  let friendData=null,friendLoaded=0,friendExpanded='';
+ function drawFriends(){const data=friendData||{friends:[],error:'Загружаю список друзей...'},list=$('#friends-list');
+  const friends=data.friends||[],q=$('#friends-search').value.toLowerCase();list.replaceChildren();
+  $('#friends-status').textContent=data.error||`${friends.filter(f=>f.online).length} в сети · ${friends.length} друзей`;
+  for(const f of friends.filter(x=>x.name.toLowerCase().includes(q))){const row=el('button','friend-row'+(f.game?' playing':'')+(f.online?' online':''));
+   const avatar=el('img');avatar.src=f.avatar;avatar.onerror=()=>avatar.style.visibility='hidden';
+   const copy=el('div');copy.append(el('b','',f.name),el('small','',f.game?'Играет в '+f.game:f.online?'В сети':'Не в сети'));
+    row.append(avatar,copy,el('i','friend-dot'));row.title='Показать действия с другом';
+    row.classList.toggle('selected',friendExpanded===f.id);row.onclick=()=>{friendExpanded=friendExpanded===f.id?'':f.id;drawFriends()};list.append(row);
+    if(friendExpanded===f.id){const detail=el('div','friend-detail'),actions=el('div','friend-actions');
+     detail.append(el('p','',f.game?'Сейчас играет в '+f.game:f.online?'Сейчас в сети Steam':'Сейчас не в сети Steam'));
+     const profile=el('button','','Профиль Steam');profile.onclick=()=>pywebview.api.open_friend(f.id);actions.append(profile);
+     if(f.gameid&&/^\d+$/.test(f.gameid)){const game=el('button','','Страница игры');game.onclick=()=>{
+      toggleFriends();const own=games.find(g=>g.id==='steam:'+f.gameid);
+      if(own)openGame(own);else openStoreGame({appid:f.gameid,name:f.game,cover:'',fallback:'',price:0,discount:0})};actions.append(game)}
+     const link=el('button','','Скопировать ссылку');link.onclick=async()=>{try{
+      await navigator.clipboard.writeText('https://steamcommunity.com/profiles/'+f.id);toast('Ссылка на профиль скопирована')}
+      catch(e){toast('Не удалось скопировать ссылку')}};actions.append(link);detail.append(actions);list.append(detail)}}
+ }
+ async function toggleFriends(force=false){const panel=$('#friends-panel'),open=force||!panel.classList.contains('show');
+  panel.classList.toggle('show',open);$('#friends').classList.toggle('on',open);if(!open)return;
+  if(friendData&&Date.now()-friendLoaded<60000){drawFriends();return}
+  friendData=null;drawFriends();try{friendData=await pywebview.api.get_friends()}catch(e){friendData={friends:[],error:'Не удалось получить друзей Steam'}}
+  friendLoaded=Date.now();if(panel.classList.contains('show'))drawFriends()}
+ $('#friends').onclick=()=>toggleFriends();$('#friends-close').onclick=()=>toggleFriends();$('#friends-search').oninput=drawFriends;
+ $('#friend-add').onclick=()=>pywebview.api.add_steam_friend();
 function meta(g){
  if(running.includes(g.id))return '● Запущено';
  if(!g.installed)return 'Нажми, чтобы установить';
+  return playTime(g)}
+ function playTime(g){
  if(!g.time)return 'Ещё не играл';
  return g.time<3600?Math.max(1,Math.round(g.time/60))+' мин':(g.time/3600).toFixed(1).replace('.0','')+' ч'}
 function status(g){findAll(g.id).forEach(item=>{
   item.classList.toggle('run',running.includes(g.id));item.querySelector('.meta').textContent=meta(g)})}
 function setRunning(ids,times){
  running=ids;
- for(const g of games){if(g.source!=='Steam'&&times[g.id])g.time=times[g.id];status(g)}}
+  for(const g of games){if(g.source!=='Steam'&&times[g.id])g.time=times[g.id];status(g)}
+  if(gameOpen){if(ids.includes(gameOpen.id))gameLaunching.delete(gameOpen.id);syncGameControls()}}
 let libraryRefreshing=false;
 async function libraryChanged(){
  if(libraryRefreshing)return;
@@ -1499,12 +1989,7 @@ async function libraryChanged(){
 
 function finishCover(tile,img,aspect){
  const ratio=img.naturalWidth/img.naturalHeight;
- if(ratio&&(ratio<aspect*.75||ratio>aspect*1.35)){
-  const backdrop=img.cloneNode(false);
-  backdrop.className='cover-bg';backdrop.alt='';backdrop.setAttribute('aria-hidden','true');
-  tile.insertBefore(backdrop,img);
-  img.classList.add('cover-art');
- }
+  if(ratio&&(ratio<aspect*.75||ratio>aspect*1.35))img.classList.add('cover-art');
  tile.querySelector('.letter')?.remove();
 }
 function paint(g,tile,wide){
@@ -1537,7 +2022,8 @@ function search(g){
 async function play(g){
  if(running.includes(g.id))return toast('Уже запущено');
  const err=await pywebview.api.launch(g.id);
- if(!err&&g.installed){g.last=Date.now()/1000;if(filter==='all')render()}
+  if(!err&&g.installed){g.last=Date.now()/1000;gameLaunching.add(g.id);setTimeout(()=>{gameLaunching.delete(g.id);syncGameControls()},20000);
+   if(filter==='all'&&!gameOpen)render();else syncGameControls()}
  toast(err||(g.installed?'Запускаю ':'Открываю установку: ')+g.name)}
 
 const SORTS={best:['Лучшие',(a,b)=>b.score-a.score],discount:['Больше скидка',(a,b)=>b.discount-a.discount||b.score-a.score],
@@ -1549,7 +2035,7 @@ async function loadGiveaways(force=false){
  if(giveawaysBusy)return;giveawaysBusy=true;
  try{giveaways=await pywebview.api.get_giveaways(force)}
  catch(e){giveaways={active:[],history:[],claimed:[],error:'Не удалось получить раздачи'}}
- giveawaysBusy=false;if(filter==='giveaways')drawGiveaways();
+  giveawaysBusy=false;preloadOffers(giveaways?.active);if(filter==='giveaways')drawGiveaways();
 }
 function giftTime(end){
  if(!end)return 'Срок не указан';
@@ -1595,6 +2081,13 @@ const sortKey=()=>SORTS[settings.deal_sort]?settings.deal_sort:'best';
 let wishMode=false,wishIds=new Set(),wishes=null,wishBusy=false;
 let storeResults=null,storeQuery='',storeBusy=false,storeError='',storeTimer=0,storeRequest=0;
 let recommendations=null,recommendationError='',recommendationBusy=false;
+ let catalogResults=null,catalogQuery='',catalogTimer=0,catalogRequest=0;
+ function scheduleCatalog(){clearTimeout(catalogTimer);const q=$('#search').value.trim();catalogRequest++;
+  if(q.length<2){catalogResults=null;catalogQuery='';render();return}
+  catalogResults=null;catalogQuery=q;render();const request=catalogRequest;
+  catalogTimer=setTimeout(async()=>{try{const result=await pywebview.api.search_store(q);
+   if(request===catalogRequest){catalogResults=result||[];if(filter==='all')render()}}
+   catch(e){if(request===catalogRequest){catalogResults=[];if(filter==='all')render()}}},350)}
 async function loadRecommendations(){
  if(recommendationBusy||recommendations!==null)return;
  recommendationBusy=true;
@@ -1609,6 +2102,8 @@ async function loadRecommendations(){
  if(filter==='discover'&&!$('#search').value.trim())drawStore();
 }
 let achievementOverview=null,achievementGame=null,achievementDetail=null,achievementBusy=false,achievementTimer=0;
+ function preloadOffers(items){(items||[]).slice(0,10).forEach(item=>{const url=item.cover||item.image;
+  if(url){const img=new Image();img.decoding='async';img.src=url}})}
 async function loadDeals(force){
  if(dealsBusy)return;dealsBusy=true;
  if(force)toast('Обновляю скидки...');
@@ -1618,7 +2113,7 @@ async function loadDeals(force){
   if(d.error)toast(d.error);
   deals=d.deals;
  }catch(e){toast('Не удалось получить скидки');deals=deals||[]}
- dealsBusy=false;
+  dealsBusy=false;preloadOffers(deals);
  if(filter==='deals')drawDeals();
 }
 async function loadWishes(){
@@ -1637,12 +2132,14 @@ async function toggleWish(d){
 function dealCard(d,i){
  const item=el('div','item'),tile=el('div','tile'),title=el('div','title'),info=el('div','meta');
  item.style.animationDelay=Math.min(i*30,400)+'ms';
- info.append(el('s','',d.old),el('span','',d.new||'цены нет'));
+ info.append(el('s','',d.old),el('span','',d.new||'Проверка цены недоступна'));
+ if(d.secondary)info.append(el('small','price-secondary','/ '+d.secondary));
+ if(d.price_note)info.append(el('small','price-region-note',d.price_note));
  title.append(el('div','name',d.name),info);
  item.append(title,tile,el('div','deal',d.discount?'−'+d.discount+'%':'без скидки'));
  paintDeal(d,tile);
  if(wishIds.has(d.appid))tile.append(el('div','star','★'));
- item.onclick=()=>openDeal(d);
+ item.onclick=()=>openStoreGame(d);
   item.oncontextmenu=e=>{e.preventDefault();showMenu(e,item,storeActions(d))};
  return item;
 }
@@ -1656,12 +2153,15 @@ function storeCard(d,i){
  const card=el('div','store-card'),art=el('div','store-art'),copy=el('div','store-info');
  card.style.animationDelay=Math.min(i*35,450)+'ms';
  paintDeal(d,art);
+  if(filter==='all')art.append(el('div','catalog-badge','Не в библиотеке'));
  if(wishIds.has(d.appid))art.append(el('div','star','★'));
  copy.append(el('div','store-name',d.name));
  const price=el('div','store-price');
  if(d.discount)price.append(el('strong','',`−${d.discount}%`));
- price.append(d.new||'Цена не указана');copy.append(price);card.append(art,copy);
- card.onclick=()=>openDeal(d);
+  price.append(el('span','store-price-main',d.new||'Проверка цены недоступна'));
+  if(d.secondary)price.append(el('small','price-secondary','/ '+d.secondary));
+  copy.append(price);if(d.price_note)copy.append(el('div','price-region-note',d.price_note));card.append(art,copy);
+  card.onclick=()=>openStoreGame(d);
  card.oncontextmenu=e=>{e.preventDefault();showMenu(e,card,storeActions(d))};
  return card;
 }
@@ -1722,6 +2222,8 @@ function paintDeal(d,tile){
  tile.append(img);
 }
 async function openDeal(d){const err=await pywebview.api.open_deal(d.appid);toast(err||'Открываю в Steam: '+d.name)}
+ function openStoreGame(d){const g={id:'steam:'+d.appid,name:d.name,source:'Steam',installed:false,
+  inLibrary:false,cover:d.cover,header:d.fallback,time:0,favorite:false};openGame(g)}
 
 function sortMenu(){
  const mark=on=>on?'●  ':'○  ';
@@ -1743,15 +2245,103 @@ function gameCard(g,i,wide){
  if(g.favorite)tile.append(el('div','star','★'));
  if(!g.installed)tile.append(el('div','down','⬇'));
  title.append(el('div','name',g.name),el('div','meta',meta(g)));
- tile.append(title);item.append(tile);
+  tile.append(title);item.append(tile);
  paint(g,tile,wide);
  if(!g.cover&&!g.searched)search(g);
- item.onclick=()=>play(g);
+  item.onclick=()=>openGame(g);
  item.oncontextmenu=e=>{e.preventDefault();openMenu(e,g,item)};
  return item;
 }
+  async function openGame(g){gameOpen=g;gameInfo=null;gameAchievements=null;gameImageIndex=0;render();
+   if(g.source==='Steam'&&g.inLibrary!==false&&settings.steam_key){pywebview.api.get_game_achievements(g.id.split(':')[1]).then(data=>{
+    if(gameOpen?.id===g.id){gameAchievements=data;drawGameAchievements()}}).catch(()=>{})}
+   try{const info=await pywebview.api.game_details(g.id);if(gameOpen?.id===g.id){gameInfo=info;drawGame()}}
+   catch(e){if(gameOpen?.id===g.id){gameInfo={};drawGame()}}}
+  function drawGame(){const g=games.find(x=>x.id===gameOpen?.id)||gameOpen,grid=$('#grid');if(!g){gameOpen=null;return render()}
+   if(gameInfo===null){const loading=el('div','game-loading');loading.append(el('div','game-loading-bar'),el('div','game-loading-stage'),el('div','game-loading-bar short'));
+    grid.replaceChildren(loading);return}
+   const info=gameInfo||{},images=(info.trailers||[]).map(t=>({url:t.poster,type:'trailer',name:t.name}));
+   images.push(...(info.screenshots||[]).map(url=>({url,type:'image'})));
+   if(!images.length&&g.header)images.push({url:g.header,type:'image'});
+   if(!images.length&&g.cover)images.push({url:g.cover,type:'image'});
+  const view=el('div','game-view'),top=el('div','game-top game-page-head'),back=el('button','ghost','← Все игры');
+  back.onclick=()=>{gameOpen=null;gameInfo=null;render()};top.append(back,el('h2','',g.name));view.append(top);
+    const hero=el('div','game-hero'),media=el('div','game-media'),stage=el('div','game-stage'),thumbs=el('div','game-thumbs');
+    const thumbWrap=el('div','game-thumbs-wrap'),previous=el('button','game-thumb-nav','‹'),next=el('button','game-thumb-nav','›');
+    previous.title='Предыдущий кадр';next.title='Следующий кадр';previous.setAttribute('aria-label',previous.title);next.setAttribute('aria-label',next.title);
+   const backdropUrl=g.header||g.cover||images[0]?.url;if(backdropUrl){const backdrop=el('img','game-stage-backdrop');backdrop.src=backdropUrl;stage.append(backdrop)}
+   let mediaToken=0,shownIndex=-1;
+   function showMedia(i){if(!images[i])return;gameImageIndex=i;const token=++mediaToken,item=images[i],photo=new Image();
+    thumbs.querySelectorAll('button').forEach((b,n)=>b.classList.toggle('on',n===i));
+     previous.disabled=i<=0;next.disabled=i>=images.length-1;
+     const activeThumb=thumbs.children[i];if(activeThumb)thumbs.scrollTo({left:activeThumb.offsetLeft-thumbs.clientWidth/2+activeThumb.clientWidth/2,behavior:'smooth'});
+    photo.alt=item.type==='trailer'?'Трейлер':'Скриншот игры';photo.onload=()=>{
+     if(!stage.isConnected||(token!==mediaToken&&stage.querySelector('.game-frame')))return;
+     const frame=el('div','game-frame');frame.append(photo);
+     if(item.type==='trailer'){const open=el('button','trailer-open','▶  Смотреть трейлер в Steam');
+      open.title=item.name||'Трейлер';open.onclick=()=>pywebview.api.open_deal(g.id.split(':')[1]);frame.append(open)}
+     shownIndex=i;stage.querySelector('.empty')?.remove();stage.append(frame);requestAnimationFrame(()=>frame.classList.add('show'));
+     setTimeout(()=>{if(token===mediaToken)stage.querySelectorAll('.game-frame').forEach(node=>{if(node!==frame)node.remove()})},550)};
+    photo.onerror=()=>{if(token!==mediaToken)return;
+      if(shownIndex>=0){gameImageIndex=shownIndex;thumbs.querySelectorAll('button').forEach((b,n)=>b.classList.toggle('on',n===shownIndex));
+       previous.disabled=shownIndex<=0;next.disabled=shownIndex>=images.length-1}
+     else if(!stage.querySelector('.empty'))stage.append(el('div','empty','Изображение недоступно'))};
+    photo.src=item.url}
+   images.forEach((item,i)=>{const b=el('button',i===gameImageIndex?'on':'');const im=el('img');im.src=item.url;b.append(im);
+    if(item.type==='trailer')b.append(el('span','trailer-badge','▶'));b.title=item.type==='trailer'?'Трейлер: '+item.name:'Скриншот';
+    b.onclick=()=>showMedia(i);thumbs.append(b)});
+    previous.onclick=()=>showMedia(Math.max(0,gameImageIndex-1));next.onclick=()=>showMedia(Math.min(images.length-1,gameImageIndex+1));
+    thumbs.addEventListener('wheel',e=>{if(thumbs.scrollWidth>thumbs.clientWidth&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){
+     e.preventDefault();thumbs.scrollLeft+=e.deltaY}},{passive:false});
+    thumbWrap.append(previous,thumbs,next);if(images.length<2)thumbWrap.hidden=true;
+   media.append(stage,thumbWrap);const side=el('div','game-side');if(g.cover){const cover=el('img','game-side-cover');cover.src=g.cover;side.append(cover)}
+  side.append(el('p','',info.description||'Быстрый доступ к игре из твоей библиотеки FROLOW.'));
+   if(info.price){const price=el('div','game-price',info.price);if(info.price_secondary)price.append(el('small','price-secondary','/ '+info.price_secondary));side.append(price)}
+   if(info.price_note)side.append(el('p','price-region-note',info.price_note));
+  const tags=el('div','game-tags');(info.genres||[]).forEach(t=>tags.append(el('span','',t)));side.append(tags);
+    const categories=info.categories||[],sharing=categories.find(t=>/семейн|family shar/i.test(t));
+    if(sharing)tags.append(el('span','family-tag','✓ '+sharing));
+    categories.filter(t=>t!==sharing).slice(0,3).forEach(t=>tags.append(el('span','',t)));
+  if(info.developer)side.append(el('p','','Разработчик: '+info.developer));hero.append(media,side);view.append(hero);
+   const actions=el('div','game-actions'),playButton=el('button','primary game-play',g.installed?'▶  Играть':'⬇  Установить');
+   playButton.onclick=()=>g.inLibrary===false?pywebview.api.open_deal(g.id.split(':')[1]):play(g);actions.append(playButton);
+   const stopButton=el('button','game-stop','✕  Закрыть игру');stopButton.onclick=()=>stopGame(g);actions.append(stopButton);
+  if(g.source==='Steam'){const store=el('button','ghost','↗ В Steam');store.onclick=()=>pywebview.api.open_deal(g.id.split(':')[1]);actions.append(store)}
+   const fav=el('button','ghost',g.inLibrary===false?(wishIds.has(g.id.split(':')[1])?'★ В желаемом':'☆ В желаемое'):(g.favorite?'★ В избранном':'☆ В избранное'));
+   fav.onclick=async()=>{if(g.inLibrary===false){await toggleWish({appid:g.id.split(':')[1],name:g.name,price:0,discount:0});fav.textContent=wishIds.has(g.id.split(':')[1])?'★ В желаемом':'☆ В желаемое'}
+    else {await pywebview.api.toggle_favorite(g.id);g.favorite=!g.favorite;fav.textContent=g.favorite?'★ В избранном':'☆ В избранное'}};actions.append(fav);view.append(actions);
+   const stats=el('div','game-stats');for(const [label,value] of [['Время в игре',g.inLibrary===false?'Нет в библиотеке':playTime(g)],['Источник',g.source],['Состояние',g.inLibrary===false?'Доступна в Steam':g.installed?'Установлена':'Не установлена']]){
+    const card=el('div','game-stat'),number=el('b',label==='Время в игре'?'game-time':'',value);card.append(el('small','',label),number);stats.append(card)}view.append(stats);
+   if(g.source==='Steam'&&g.inLibrary!==false){
+    const ach=el('div','game-achievements'),head=el('div','game-top');head.append(el('h3','','Достижения'));
+   const open=el('button','ghost','Все достижения →');open.onclick=()=>{gameOpen=null;filter='achievements';
+    document.querySelector('.tab.on')?.classList.remove('on');document.querySelector('.tab[data-f="achievements"]').classList.add('on');
+    openAchievementGame(g.id.split(':')[1],g.name)};head.append(open);ach.append(head);
+    view.append(ach)}grid.replaceChildren(view);
+   if(images.length)showMedia(Math.min(gameImageIndex,images.length-1));else stage.append(el('div','empty','Изображение недоступно'));
+   drawGameAchievements();syncGameControls();
+ }
+ function drawGameAchievements(){const ach=$('.game-achievements');if(!ach)return;
+  ach.querySelectorAll('.ach-feed,.game-ach-empty').forEach(node=>node.remove());
+  const items=(gameAchievements?.items||[]).filter(a=>a.unlocked).sort((a,b)=>b.time-a.time).slice(0,3);
+  if(items.length){const feed=el('div','ach-feed');items.forEach(a=>{const card=el('div','ach-event'),copy=el('div','ach-copy');
+   copy.append(el('b','',a.name),el('span','',achDate(a.time)));card.append(achIcon(a),copy);feed.append(card)});ach.append(feed)}
+  else ach.append(el('p','game-ach-empty',gameAchievements?.error||'Последние достижения появятся после загрузки.'))}
+ function syncGameControls(){if(!gameOpen)return;const playButton=$('.game-play'),stopButton=$('.game-stop');if(!playButton||!stopButton)return;
+  if(gameOpen.inLibrary===false){playButton.textContent='↗ Купить в Steam';stopButton.hidden=true;return}
+  const active=running.includes(gameOpen.id),launching=gameLaunching.has(gameOpen.id);
+  playButton.classList.toggle('running',active);playButton.disabled=active||launching;
+  playButton.textContent=active?'●  Запущена':launching?'◌  Запускается...':gameOpen.installed?'▶  Играть':'⬇  Установить';
+  stopButton.hidden=!active;const time=$('.game-time');if(time)time.textContent=playTime(gameOpen)}
+ async function stopGame(g,force=false){const result=await pywebview.api.stop_game(g.id,force);
+  if(result.stopped){running=running.filter(id=>id!==g.id);gameLaunching.delete(g.id);syncGameControls();toast('Игра закрыта: '+g.name);return}
+  if(result.needs_force){forceStopId=g.id;$('#force-stop').classList.add('show');return}toast(result.error||'Не удалось закрыть игру')}
+ $('#force-cancel').onclick=()=>$('#force-stop').classList.remove('show');
+ $('#force-confirm').onclick=()=>{const id=forceStopId;$('#force-stop').classList.remove('show');
+  const game=games.find(g=>g.id===id);if(game)stopGame(game,true)};
 function achDate(seconds){return seconds?new Date(seconds*1000).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'}):''}
-function achIcon(item){const icon=el('img','ach-icon');icon.src=item.icon||'';icon.onerror=()=>icon.style.visibility='hidden';return icon}
+ function achIcon(item){const wrap=el('div','ach-icon-wrap'),fallback=el('span','ach-icon-fallback','◈');wrap.append(fallback);
+  if(item.icon){const icon=el('img','ach-icon');icon.src=item.icon;icon.onerror=()=>icon.remove();wrap.append(icon)}return wrap}
 function openAchievementGame(appid,name){
  achievementGame={appid,name};achievementDetail=null;render();
  if(!achievementOverview)loadAchievements();
@@ -1766,8 +2356,10 @@ async function loadAchievements(force=false){
  if(achievementBusy)return;achievementBusy=true;clearTimeout(achievementTimer);
  try{achievementOverview=await pywebview.api.get_achievement_overview(force)}
  catch(e){achievementOverview={games:[],recent:[],error:'Не удалось загрузить достижения',busy:false}}
-  achievementBusy=false;if(filter==='achievements'&&!achievementGame)render();
- if(filter==='achievements'&&achievementOverview.busy)achievementTimer=setTimeout(()=>loadAchievements(),1500);
+   achievementBusy=false;if(filter==='achievements'&&!achievementGame){
+    if(!achievementOverview.busy)render();
+    else {const status=$('.ach-head p');if(status)status.textContent=`Обновляю игры: ${achievementOverview.done} из ${achievementOverview.total}`}}
+  if(filter==='achievements'&&achievementOverview.busy)achievementTimer=setTimeout(()=>loadAchievements(),1500);
 }
 function drawAchievements(){
  closeMenu();const grid=$('#grid');grid.replaceChildren();
@@ -1811,39 +2403,82 @@ function drawAchievements(){
   card.append(cover,copy);card.onclick=()=>openAchievementGame(g.appid,g.name);area.append(card)});grid.append(area)}
  else grid.append(el('div','ach-empty',achievementOverview.busy?'Проверяю библиотеку...':'Игры с достижениями пока не найдены'));
 }
+ let seasonNotifiedYear=0;
+ function seasonState(){const now=new Date(),month=now.getMonth(),day=now.getDate();
+  if(month===11)return {year:now.getFullYear()+1,celebrate:false};
+  if(month===0&&day<=5)return {year:now.getFullYear(),celebrate:true};return null}
+ function updateSeasonal(){const state=seasonState(),button=$('#newyear');button.hidden=!state;
+  document.body.classList.toggle('seasonal',!!state);
+  if(!state){if(filter==='newyear'){filter='all';document.querySelector('.tab.on')?.classList.remove('on');
+   document.querySelector('.tab[data-f="all"]').classList.add('on');render()}return}
+   if(state.celebrate){if(filter==='newyear'&&!$('.newyear-view.celebrate'))drawNewYear();return}
+  if(!state.celebrate){const left=Math.max(0,Math.floor((new Date(state.year,0,1)-Date.now())/1000));
+   const days=Math.floor(left/86400),hours=Math.floor(left%86400/3600),mins=Math.floor(left%3600/60),secs=left%60;
+    const values=[days,hours,mins,secs];document.querySelectorAll('.newyear-clock span').forEach((node,i)=>{
+     const next=String(values[i]).padStart(2,'0');if(node.textContent!==next){node.textContent=next;node.classList.remove('tick');void node.offsetWidth;node.classList.add('tick')}});
+    $('.newyear-view')?.classList.toggle('near',left<86400);
+   if(left<=900&&left>0&&seasonNotifiedYear!==state.year){seasonNotifiedYear=state.year;pywebview.api.newyear_reminder(state.year).catch(()=>{})}}
+ }
+ function drawNewYear(){const grid=$('#grid'),state=seasonState();if(!state)return;
+   const view=el('div','newyear-view'+(state.celebrate?' celebrate':''));
+   view.append(el('div','winter-ornament left'),el('div','winter-ornament right'),el('span','winter-spark s1','✦'),
+    el('span','winter-spark s2','✧'),el('span','winter-spark s3','❄'));
+   if(state.celebrate){const fireworks=el('div','newyear-fireworks');for(let i=0;i<3;i++)fireworks.append(el('i'));
+    view.append(el('div','newyear-kicker',`FROLOW CLIENT · ${state.year}`),fireworks,
+     el('h2','','Поздравляем с Новым годом!'),el('p','newyear-copy','Пусть этот год принесёт яркие игры и хорошие встречи.'))}
+   else{view.append(el('div','newyear-kicker',`FROLOW CLIENT · ${state.year}`),el('h2','',`До Нового ${state.year} года`));
+    const clock=el('div','newyear-clock');for(let i=0;i<4;i++){if(i)clock.append(el('i','',':'));clock.append(el('span','','00'))}
+    const labels=el('div','newyear-labels');for(const label of ['Дни','Часы','Минуты','Секунды'])labels.append(el('span','',label));
+    view.append(clock,labels,el('p','newyear-copy','В ожидании полуночи. Самое интересное впереди.'))}
+   view.append(el('div','winter-horizon'));
+  grid.replaceChildren(view);updateSeasonal()}
 function render(){
  closeMenu();
- const isDeals=filter==='deals',isStore=filter==='discover',isGift=filter==='giveaways',isAchievements=filter==='achievements',grid=$('#grid');
+  const isDeals=filter==='deals',isStore=filter==='discover',isGift=filter==='giveaways',isAchievements=filter==='achievements',isNewYear=filter==='newyear',grid=$('#grid');
+  grid.classList.toggle('newyear-page',isNewYear);
+  grid.classList.toggle('game-page',!!gameOpen);if(gameOpen){$('#search').hidden=true;$('#onlybox').hidden=true;$('#add').hidden=true;$('#sort').hidden=true;$('#wish').hidden=true;$('#reload').hidden=true;drawGame();return}
  grid.classList.toggle('deals',isDeals);grid.classList.toggle('tall',!isDeals);
  grid.classList.toggle('store',isStore);grid.classList.toggle('achievements',isAchievements);
  grid.classList.toggle('giveaways',isGift);
  $('#reload').hidden=$('#wish').hidden=!isDeals;
- $('#add').hidden=isDeals||isStore||isGift||isAchievements;
- $('#onlybox').hidden=filter==='off'||isDeals||isStore||isGift||isAchievements;
- $('#sort').hidden=isStore||isGift||isAchievements;
- $('#search').hidden=isAchievements;
+  $('#add').hidden=isDeals||isStore||isGift||isAchievements||isNewYear;
+  $('#onlybox').hidden=filter==='off'||isDeals||isStore||isGift||isAchievements||isNewYear;
+  $('#sort').hidden=isStore||isGift||isAchievements||isNewYear;
+  $('#search').hidden=isAchievements||isNewYear;
+  if(isNewYear){drawNewYear();return}
  if(isStore){drawStore();return}
  if(isGift){drawGiveaways();return}
  if(isAchievements){drawAchievements();return}
  if(isDeals){drawDeals();if(deals===null||!deals.length)loadDeals();return}
  $('#sort').textContent='⇅  '+ORDER[orderKey()][0];
  const q=$('#search').value.toLowerCase();
- const match=g=>filter==='off'?!g.installed:
-  (!settings.only_installed||g.installed)&&(filter==='all'||(filter==='fav'?g.favorite:g.source===filter));
+  const match=g=>filter==='off'?!g.installed:
+   (!settings.only_installed||g.installed)&&(filter==='all'||(filter==='fav'?g.favorite:g.source===filter))&&
+   (filter!=='all'||libraryFilter==='all'||(libraryFilter==='off'?!g.installed:libraryFilter==='fav'?g.favorite:g.source===libraryFilter));
  const list=games.filter(g=>match(g)&&g.name.toLowerCase().includes(q)).sort(byLibrary);
- const recent=filter==='all'&&!q?games.filter(g=>g.installed&&g.last).sort((a,b)=>b.last-a.last).slice(0,3):[];
- const parts=[];
+  const recent=filter==='all'&&libraryFilter==='all'&&!q?games.filter(g=>g.installed&&g.last).sort((a,b)=>b.last-a.last).slice(0,3):[];
+  const parts=[];
+  if(filter==='all'){
+   const filters=el('div','library-filters');for(const [key,label] of [['all','Все'],['Steam','Steam'],['Epic','Epic Games'],['fav','Избранное'],['off','Не установленные'],['Свои','Свои']]){
+    const b=el('button',libraryFilter===key?'on':'',label);b.onclick=()=>{libraryFilter=key;render()};filters.append(b)}parts.push(filters)}
  if(recent.length){
   const row=el('div','recent');row.append(...recent.map((g,i)=>gameCard(g,i,true)));
   parts.push(el('div','section','Недавние'),row,el('div','section','Все игры · '+list.length));
  }
  grid.replaceChildren(...parts,...list.map((g,i)=>gameCard(g,i)));
- if(!list.length)grid.append(el('div','empty','Здесь пока пусто'));
+  if(!list.length&&!(filter==='all'&&q.length>=2))grid.append(el('div','empty','Здесь пока пусто'));
+  if(filter==='all'&&libraryFilter==='all'&&q.length>=2){
+   grid.append(el('div','section','Каталог Steam · игры вне библиотеки'));
+   if(catalogQuery===q&&catalogResults!==null){const ownedIds=new Set(games.map(g=>g.id));
+    const offers=catalogResults.filter(d=>!ownedIds.has('steam:'+d.appid));
+    grid.append(...offers.map(storeCard));if(!offers.length)grid.append(el('div','empty','В Steam ничего не найдено'))}
+   else grid.append(el('div','empty','Ищу в каталоге Steam...'))}
 }
 
 function closeMenu(){$('#menu').classList.remove('show');if(current)current.classList.remove('active');current=null}
 function openMenu(e,g,item){
  const actions=[
+   ['ⓘ  Страница игры',()=>openGame(g)],
   [g.installed?'▶  Играть':'⬇  Установить',()=>play(g)],
   [g.favorite?'☆  Убрать из избранного':'★  В избранное',async()=>{
     await pywebview.api.toggle_favorite(g.id);g.favorite=!g.favorite;render()}],
@@ -1871,11 +2506,11 @@ function showMenu(e,item,actions){
 }
 document.addEventListener('mousedown',e=>{if(!$('#menu').contains(e.target))closeMenu()});
 document.addEventListener('contextmenu',e=>e.preventDefault());
-const closeModals=()=>document.querySelectorAll('.modal').forEach(m=>m.classList.remove('show'));
+const closeModals=()=>document.querySelectorAll('.modal:not(#welcome)').forEach(m=>m.classList.remove('show'));
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'){closeMenu();closeModals()}
+ if(e.key==='Escape'){closeMenu();if(!$('#welcome').classList.contains('show'))closeModals()}
  if(e.key==='Enter'&&$('#modal').classList.contains('show'))$('#ok').click()});
-document.querySelectorAll('.modal').forEach(m=>m.onmousedown=e=>{if(e.target===m)closeModals()});
+document.querySelectorAll('.modal:not(#welcome)').forEach(m=>m.onmousedown=e=>{if(e.target===m)closeModals()});
 $('#grid').onscroll=closeMenu;
 
 function apply(s){
@@ -1883,21 +2518,31 @@ function apply(s){
  document.documentElement.style.setProperty('--tile',s.tile+'px');
  $('#only').checked=s.only_installed;$('#tile').value=s.tile;
  $('#auto').checked=s.autostart;$('#mini').checked=s.minimize_on_launch;$('#key').value=s.steam_key;
+  $('#developer-card').style.display=s.developer?'':'none';
   $('#alertmin').value=s.wish_alert_min;$('#alertlabel').textContent='Уведомлять о скидке от '+s.wish_alert_min+'%';
  $('#sid').textContent=s.steam_id?'Steam ID найден: '+s.steam_id:'Войди в Steam, чтобы определить ID';
  $('#restore').textContent=`Вернуть скрытые (${s.hidden})`;
  $('#custom').value=s.accent;$('#patop').value=s.pattern_op;$('#drift').checked=s.drift;$('#bgdim').value=s.bg_dim;
+  const hasSavedKey=!!s.steam_key;
+  $('#welcome-key-status').textContent=hasSavedKey?'✓ Ключ Steam Web API уже сохранён на этом компьютере':'Ключ Steam Web API пока не сохранён';
+  $('#welcome-key-status').classList.toggle('saved',hasSavedKey);
+  $('#welcome-key').placeholder=hasSavedKey?'Новый ключ (необязательно)':'Ключ Steam Web API';
+  $('#welcome-save').textContent=hasSavedKey?'Продолжить с сохранённым ключом':'Сохранить и продолжить';
+  $('#welcome-skip').textContent=hasSavedKey?'Продолжить без изменений':'⚠ Продолжить без ключа';
+  chosenCurrency=s.currency||'';
+  document.querySelectorAll('#welcome-currency button').forEach(b=>b.classList.toggle('on',b.dataset.currency===chosenCurrency));
+  document.querySelectorAll('#prefs-currency button').forEach(b=>b.classList.toggle('on',b.dataset.currency===s.currency));
  applyBackground();markChips()}
 async function load(){
  const d=await pywebview.api.get_games();games=d.games;running=d.running;apply(d.settings);
- $('#ver').textContent='v. '+d.version;render()}
+  $('#ver').textContent='FROLOW CLIENT · v'+d.version;render()}
 async function owned(){const r=await pywebview.api.refresh_owned();if(r.error)toast(r.error);if(r.changed)load()}
 async function set(name,value){
  settings[name]=value;const err=await pywebview.api.set_setting(name,value);
  if(err){toast(err);apply(await pywebview.api.settings())}}
 
 document.querySelectorAll('.tab[data-f]').forEach(t=>t.onclick=async()=>{
- document.querySelector('.tab.on').classList.remove('on');t.classList.add('on');filter=t.dataset.f;
+  document.querySelector('.tab.on').classList.remove('on');t.classList.add('on');filter=t.dataset.f;gameOpen=null;gameInfo=null;
  $('#search').value='';$('#search').placeholder=filter==='discover'?'Название игры в Steam...':'Поиск игры...';
  render();
  if(filter==='deals'&&deals!==null)loadDeals();
@@ -1978,6 +2623,7 @@ async function checkUpdate(manual){
  showUpdate(r);
  if(manual)toast(r.error||(r.version?'Есть новая версия: '+r.version:'У тебя последняя версия'))}
 $('#checkupd').onclick=()=>checkUpdate(true);
+$('#developer-refresh').onclick=async()=>{const info=await pywebview.api.developer_info();$('#developer-info').textContent=info.error||`Версия ${info.version} · игр ${info.games} · установлено ${info.installed} · запущено ${info.running}`};
 $('#update-close').onclick=()=>{updateDismissed=updateState?.version||'';$('#update-notice').hidden=true};
 async function updateAction(){
  if(updateState?.status==='error'){await checkUpdate(true);return}
@@ -1987,6 +2633,7 @@ async function updateAction(){
 }
 $('#update-action').onclick=updateAction;
 $('#upd').onclick=updateAction;
+ $('#fx-source').onclick=()=>pywebview.api.open_fx_source();
 $('#gear').onclick=async()=>{apply(await pywebview.api.settings());$('#prefs').classList.add('show')};
 document.querySelectorAll('#prefs .prefs-tab').forEach(button=>button.onclick=()=>{
  document.querySelectorAll('#prefs .prefs-tab').forEach(tab=>tab.classList.toggle('on',tab===button));
@@ -2001,12 +2648,40 @@ $('#auto').onchange=e=>set('autostart',e.target.checked);
 $('#mini').onchange=e=>set('minimize_on_launch',e.target.checked);
 $('#getkey').onclick=()=>pywebview.api.open_key_page();
 $('#savekey').onclick=async()=>{await set('steam_key',$('#key').value);toast('Ключ сохранён');owned()};
+ let chosenCurrency='';
+ document.querySelectorAll('#welcome-currency button').forEach(b=>b.onclick=()=>{chosenCurrency=b.dataset.currency;
+  document.querySelectorAll('#welcome-currency button').forEach(x=>x.classList.toggle('on',x===b))});
+ document.querySelectorAll('#prefs-currency button').forEach(b=>b.onclick=async()=>{await set('currency',b.dataset.currency);
+   settings.currency=b.dataset.currency;apply(settings);deals=null;wishes=null;recommendations=null;storeResults=null;render();
+   loadDeals(false).then(()=>loadRecommendations())});
+ async function finishCurrencyIntro(){if(!chosenCurrency){toast('Сначала выбери валюту');return false}
+   await set('currency',chosenCurrency);await set('currency_intro_seen',true);settings.currency=chosenCurrency;
+   deals=null;wishes=null;recommendations=null;loadDeals(false).then(()=>loadRecommendations());return true}
+ $('#welcome-get').onclick=()=>pywebview.api.open_key_page();
+  $('#welcome-save').onclick=async()=>{const key=$('#welcome-key').value.trim();if(!key&&!settings.steam_key){toast('Вставь ключ или выбери продолжение без него');return}
+  if(!await finishCurrencyIntro())return;
+   if(key){const err=await pywebview.api.set_setting('steam_key',key);if(err){toast(err);return}settings.steam_key=key;$('#key').value=key}
+   await set('key_intro_seen',true);await set('setup_complete',true);$('#welcome').classList.remove('show');owned();toast('Настройка завершена')};
+  let welcomeSkipStep=0;
+  function showWelcomeSkipStep(step){welcomeSkipStep=step;$('#welcome-setup').hidden=step>0;$('#welcome-confirm').hidden=step===0;
+   if(!step)return;
+   const withKey=!!settings.steam_key;
+   $('#welcome-confirm-title').textContent=step===1?'Подтверди выбор':'Последнее подтверждение';
+   $('#welcome-confirm-text').textContent=step===1?
+    (withKey?'Продолжить с сохранённым ключом Steam Web API?':'Продолжить без ключа Steam Web API? Библиотека и достижения могут отображаться не полностью.'):
+    (withKey?'Настройка завершится с сохранённым ключом.':'Без ключа часть возможностей Steam будет недоступна. Добавить ключ можно позже в настройках.');
+   $('#welcome-confirm-next').textContent=step===1?'Да, продолжить':'Подтверждаю, продолжить'}
+  $('#welcome-skip').onclick=()=>{if(!chosenCurrency){toast('Сначала выбери валюту');return}showWelcomeSkipStep(1)};
+  $('#welcome-confirm-back').onclick=()=>showWelcomeSkipStep(0);
+  $('#welcome-confirm-next').onclick=async()=>{if(welcomeSkipStep===1){showWelcomeSkipStep(2);return}
+   if(welcomeSkipStep!==2||!await finishCurrencyIntro())return;
+   await set('key_intro_seen',true);await set('setup_complete',true);$('#welcome').classList.remove('show');showWelcomeSkipStep(0)};
 $('#alertmin').oninput=e=>$('#alertlabel').textContent='Уведомлять о скидке от '+e.target.value+'%';
 $('#alertmin').onchange=e=>set('wish_alert_min',+e.target.value);
 $('#restore').onclick=async()=>{await pywebview.api.restore_hidden();closeModals();load()};
 $('#recover').onclick=async()=>{await pywebview.api.reset_covers();closeModals();toast('Ищу обложки...');load()};
 $('#move').onclick=async()=>{const err=await pywebview.api.move_client();if(err)toast(err)};
-$('#search').oninput=()=>filter==='discover'?scheduleStore():render();
+ $('#search').oninput=()=>filter==='discover'?scheduleStore():filter==='all'?scheduleCatalog():render();
 // начал печатать: сразу поиск, Enter запускает первую игру
 document.addEventListener('keydown',e=>{
  const typing=document.activeElement&&document.activeElement.matches('input[type=text],input[type=password]');
@@ -2058,15 +2733,25 @@ setTimeout(()=>document.body.classList.remove('enter'),1200);
 setTimeout(()=>document.body.classList.remove('booting'),1300);
 window.addEventListener('pywebviewready',async()=>{
  await load();
+  updateSeasonal();setInterval(updateSeasonal,1000);
  background=await pywebview.api.get_background();applyBackground();
- if(!settings.welcomed){set('welcomed',true);if(settings.steam_id&&!settings.steam_key)$('#prefs').classList.add('show')}
+     if(!settings.setup_complete)$('#welcome').classList.add('show');
  owned();checkUpdate(false);
+  loadGiveaways(false);
+   if(settings.setup_complete)loadDeals(false).then(()=>loadRecommendations());
  setInterval(()=>checkUpdate(false),3*3600*1000)});
-</script></body></html>
-"""
+ </script></body></html>
+ """
+
+_asset_root = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
+_brand_path = _asset_root / "design" / "frolow-logo-ui.png"
+if _brand_path.exists():
+    HTML = HTML.replace("__BRAND_LOGO__", "data:image/png;base64," + base64.b64encode(_brand_path.read_bytes()).decode("ascii"))
 
 
 def logo_image():
+    if _brand_path.exists():
+        return Image.open(_brand_path).convert("RGBA")
     return Image.open(io.BytesIO(base64.b64decode(LOGO)))
 
 

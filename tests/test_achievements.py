@@ -35,9 +35,52 @@ class AchievementTests(unittest.TestCase):
     def test_sidebar_order_and_achievement_feed_limit(self):
         import re
         menu = re.findall(r'data-f="([^"]+)"', frolow.HTML)
-        self.assertEqual(menu[:10], ["all", "Steam", "Epic", "fav", "discover", "off",
-                                    "Свои", "deals", "giveaways", "achievements"])
+        self.assertEqual(menu[:5], ["all", "discover", "deals", "giveaways", "achievements"])
+        self.assertIn("['all','Все']", frolow.HTML)
+        self.assertIn("['fav','Избранное']", frolow.HTML)
         self.assertIn("recent[:6]", Path(frolow.__file__).read_text(encoding="utf-8"))
+
+    def test_game_page_uses_real_steam_gallery(self):
+        api = frolow.Api()
+        api._games = {"steam:42": {"source": "Steam", "name": "Test"}}
+        payload = {"42": {"success": True, "data": {"short_description": "<b>Adventure</b>",
+                   "screenshots": [{"path_full": "https://example.com/shot.jpg"}],
+                   "movies": [{"name": "Trailer", "thumbnail": "http://example.com/trailer.jpg"}],
+                   "genres": [{"description": "Adventure"}], "developers": ["Studio"]}}}
+        with patch.object(frolow, "fetch", return_value=json.dumps(payload).encode()):
+            details = api.game_details("steam:42")
+        self.assertEqual(details["screenshots"], ["https://example.com/shot.jpg"])
+        self.assertEqual(details["trailers"][0]["name"], "Trailer")
+        self.assertEqual(details["trailers"][0]["poster"], "https://example.com/trailer.jpg")
+        self.assertEqual(details["description"], "Adventure")
+
+    def test_stop_game_only_terminates_identified_process(self):
+        api = frolow.Api()
+        api._games = {"custom:one": {"installed": True, "exe": "C:/Games/One.exe"}}
+        game_proc = Mock(pid=1234)
+        with patch.object(frolow, "game_processes", return_value=[game_proc]), \
+             patch.object(frolow.psutil, "wait_procs", return_value=([game_proc], [])):
+            result = api.stop_game("custom:one", force=True)
+        game_proc.terminate.assert_called_once()
+        self.assertTrue(result["stopped"])
+
+    def test_steam_friends_display_game_status(self):
+        api = frolow.Api()
+        listing = {"friendslist": {"friends": [{"steamid": "1"}, {"steamid": "2"}]}}
+        players = {"response": {"players": [
+            {"steamid": "1", "personaname": "Offline", "personastate": 0},
+            {"steamid": "2", "personaname": "Playing", "personastate": 1,
+             "gameextrainfo": "Some Game", "gameid": "42"}]}}
+        with patch.object(frolow, "load_config", return_value={"steam_key": "key"}), \
+             patch.object(frolow, "steam_id", return_value="123"), \
+             patch.object(frolow, "fetch", side_effect=[json.dumps(listing).encode(), json.dumps(players).encode()]):
+            result = api.get_friends()
+        self.assertEqual([f["name"] for f in result["friends"]], ["Playing", "Offline"])
+        self.assertEqual(result["friends"][0]["game"], "Some Game")
+
+    def test_logo_does_not_make_webview_html_too_large(self):
+        self.assertLess(len(frolow.HTML.encode("utf-8")), 500_000)
+        self.assertEqual(frolow.HTML.count("data:image/png;base64,"), 1)
 
     def test_update_download_streams_and_reports_progress(self):
         payload = b"setup-content" * 100
